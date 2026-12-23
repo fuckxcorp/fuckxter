@@ -1,12 +1,12 @@
 # build output
 dist/
+
 # generated types
 .astro/
 worker/worker-configuration.d.ts
 
 # dependencies
 node_modules/
-pnpm-lock.yaml
 
 # logs
 npm-debug.log*
