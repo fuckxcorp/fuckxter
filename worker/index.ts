@@ -175,8 +175,8 @@ async function fetchAsset(
   return result;
 }
 
-function cachePage(response: Response): Response {
-  if (!response.headers.has("X-Fuckxter-SSR")) return response;
+function cachePage(response: Response, staticPage = false): Response {
+  if (!staticPage && !response.headers.has("X-Fuckxter-SSR")) return response;
   const headers = new Headers(response.headers);
   headers.set(
     "Cache-Control",
@@ -186,7 +186,7 @@ function cachePage(response: Response): Response {
     "CDN-Cache-Control",
     "public, max-age=60, stale-while-revalidate=300",
   );
-  headers.set("X-Fuckxter-Page-Cache", "WORKERS");
+  headers.set("X-Fuckxter-Page-Cache", staticPage ? "STATIC" : "WORKERS");
   return new Response(response.body, {
     status: response.status,
     statusText: response.statusText,
@@ -306,7 +306,10 @@ export default {
         }
         return response;
       }
-      return fetchAsset(request, env, url, url, context, mode);
+      const response = await fetchAsset(request, env, url, url, context, mode);
+      return request.method === "GET" && url.pathname === "/"
+        ? cachePage(response, true)
+        : response;
     }
 
     const headers = corsHeaders(request, env);

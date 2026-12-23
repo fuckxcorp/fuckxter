@@ -1,29 +1,14 @@
-export const languages = [
-  { code: "zh-CN", name: "简中" },
-  { code: "zh-Hant", name: "繁中" },
-  { code: "yue-Hant", name: "粤语" },
-  { code: "nan-Hant", name: "闽语" },
-  { code: "hsn", name: "湘语" },
-  { code: "zh-x-dalian", name: "大连话" },
-  { code: "ko", name: "韩语" },
-  { code: "ja", name: "日语" },
-  { code: "vi-Hani", name: "越南语（喃字）" },
-  { code: "en", name: "英语" },
-  { code: "es", name: "西班牙语" },
-] as const;
-export type Language = (typeof languages)[number]["code"];
+import { languages, matchDeviceLanguage, type Language } from "./locales";
+
+export { languages, type Language } from "./locales";
 const catalogs: Record<string, Record<string, string>> = {};
 const loaders = {
   en: () => import("./locales/en.json"),
   ja: () => import("./locales/ja.json"),
   ko: () => import("./locales/ko.json"),
-  "nan-Hant": () => import("./locales/nan-Hant.json"),
   es: () => import("./locales/es.json"),
   "zh-Hant": () => import("./locales/zh-Hant.json"),
-  "yue-Hant": () => import("./locales/yue-Hant.json"),
   "vi-Hani": () => import("./locales/vi-Hani.json"),
-  hsn: () => import("./locales/hsn.json"),
-  "zh-x-dalian": () => import("./locales/zh-x-dalian.json"),
 };
 const catalogRequests = new Map<string, Promise<void>>();
 function loadCatalog(language: Language): Promise<void> {
@@ -48,17 +33,19 @@ export function getLanguage(): Language {
     const value = localStorage.getItem("fk-language");
     if (languages.some((item) => item.code === value)) return value as Language;
   } catch {}
-  return "zh-CN";
+  try {
+    const preferences =
+      navigator.languages.length > 0
+        ? navigator.languages
+        : [navigator.language];
+    return matchDeviceLanguage(preferences);
+  } catch {
+    return "en";
+  }
 }
 export function getLocale(): string {
   const language = getLanguage();
-  return language === "nan-Hant"
-    ? "zh-TW"
-    : language === "vi-Hani"
-      ? "vi-VN"
-      : language === "hsn" || language === "zh-x-dalian"
-        ? "zh-CN"
-        : language;
+  return language === "vi-Hani" ? "vi-VN" : language;
 }
 let templates: { key: string; pattern: RegExp }[] = [];
 let fragments: string[] = [];

@@ -28,16 +28,27 @@ export const feedRoutes: RouteHandler = async ({
   if (parts[1] === "timeline") {
     await limitRead(env, request, "read");
     const user = await getOptionalUser(request, env);
+    const page = await getTimeline(
+      env,
+      user?.id ?? null,
+      url.searchParams.get("tab") ?? "foryou",
+      url.searchParams.get("cursor"),
+      url.searchParams.get("limit"),
+    );
     return json(
-      await getTimeline(
-        env,
-        user?.id ?? null,
-        url.searchParams.get("tab") ?? "foryou",
-        url.searchParams.get("cursor"),
-        url.searchParams.get("limit"),
-      ),
+      page,
       request,
       env,
+      user
+        ? {}
+        : {
+            headers: {
+              "Cache-Control":
+                "private, max-age=30, stale-while-revalidate=120",
+              "CDN-Cache-Control": "no-store",
+              Vary: "Origin, Cookie",
+            },
+          },
     );
   }
 

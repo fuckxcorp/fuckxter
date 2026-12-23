@@ -38,6 +38,53 @@ async function errorCode(response: Response): Promise<string> {
 }
 
 describe("routing", () => {
+  test("the static homepage is cacheable", async () => {
+    const originalCaches = Object.getOwnPropertyDescriptor(
+      globalThis,
+      "caches",
+    );
+    Object.defineProperty(globalThis, "caches", {
+      configurable: true,
+      value: {
+        default: {
+          match: async () => undefined,
+          put: async () => undefined,
+        },
+      },
+    });
+    Object.assign(t.env, {
+      ASSETS: {
+        fetch: async () =>
+          new Response("<html><body>FuckXter</body></html>", {
+            headers: { "Content-Type": "text/html" },
+          }),
+      },
+    });
+
+    try {
+      const response = await worker.fetch(
+        new Request("https://fuckxter.site/"),
+        t.env,
+        context,
+      );
+
+      assert.equal(
+        response.headers.get("Cache-Control"),
+        "public, max-age=60, stale-while-revalidate=300",
+      );
+      assert.equal(
+        response.headers.get("CDN-Cache-Control"),
+        "public, max-age=60, stale-while-revalidate=300",
+      );
+    } finally {
+      if (originalCaches) {
+        Object.defineProperty(globalThis, "caches", originalCaches);
+      } else {
+        Reflect.deleteProperty(globalThis, "caches");
+      }
+    }
+  });
+
   test("health and unknown paths", async () => {
     const health = await call("/health");
     assert.equal(health.status, 200);
@@ -86,7 +133,16 @@ describe("routing", () => {
     assert.equal((await call(`/posts/alice/${post.slug}`)).status, 200);
     assert.equal((await call("/posts/alice/nope")).status, 404);
 
-    const timeline = (await (await call("/timeline?tab=latest")).json()) as {
+    const anonymousTimeline = await call("/timeline?tab=latest");
+    assert.equal(
+      anonymousTimeline.headers.get("Cache-Control"),
+      "private, max-age=30, stale-while-revalidate=120",
+    );
+    assert.equal(
+      anonymousTimeline.headers.get("CDN-Cache-Control"),
+      "no-store",
+    );
+    const timeline = (await anonymousTimeline.json()) as {
       posts: { id: string }[];
     };
     assert.deepEqual(

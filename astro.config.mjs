@@ -1,6 +1,12 @@
 import { defineConfig, envField } from "astro/config";
+import { languages } from "./src/lib/i18n/locales.ts";
 
 export default defineConfig({
+  i18n: {
+    defaultLocale: "zh-CN",
+    locales: languages.map((language) => language.code),
+    routing: "manual",
+  },
   env: {
     schema: {
       API_URL: envField.string({
