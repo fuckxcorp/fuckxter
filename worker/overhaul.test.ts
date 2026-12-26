@@ -4,6 +4,7 @@ import {
   compileCatalog,
   translateHtmlDocument,
 } from "../src/lib/i18n/catalog.ts";
+import { verifyTotp } from "./accounts/two-factor.ts";
 import worker from "./index.ts";
 import { createNotification } from "./notifications/notifications.ts";
 import { createComment, createPost, setRepost } from "./posts/posts.ts";
@@ -368,5 +369,36 @@ describe("email password reset via mailer", () => {
       }),
     });
     assert.equal(login.status, 200);
+  });
+});
+
+describe("TOTP verification", () => {
+  test("verifies standard RFC 6238 Base32 TOTP code for current time step", async () => {
+    // RFC 6238 test secret "12345678901234567890" in Base32
+    const secret = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
+    const counter = Math.floor(Date.now() / 30_000);
+    const key = await crypto.subtle.importKey(
+      "raw",
+      new TextEncoder().encode("12345678901234567890"),
+      { name: "HMAC", hash: "SHA-1" },
+      false,
+      ["sign"],
+    );
+    const msg = new ArrayBuffer(8);
+    new DataView(msg).setUint32(4, counter);
+    const digest = new Uint8Array(await crypto.subtle.sign("HMAC", key, msg));
+    const offset = digest[digest.length - 1] & 15;
+    const bin =
+      ((digest[offset] & 127) << 24) |
+      ((digest[offset + 1] & 255) << 16) |
+      ((digest[offset + 2] & 255) << 8) |
+      (digest[offset + 3] & 255);
+    const code = String(bin % 1_000_000).padStart(6, "0");
+
+    assert.equal(await verifyTotp(secret, code), true);
+    assert.equal(
+      await verifyTotp(secret, code === "000000" ? "111111" : "000000"),
+      false,
+    );
   });
 });

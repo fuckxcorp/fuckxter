@@ -40,7 +40,7 @@ function base32Decode(value: string): Bytes {
     const index = BASE32_ALPHABET.indexOf(char);
     if (index === -1) continue;
     buffer = (buffer << 5) | index;
-    bits += 8;
+    bits += 5;
     if (bits >= 8) {
       output.push((buffer >>> (bits - 8)) & 255);
       bits -= 8;
