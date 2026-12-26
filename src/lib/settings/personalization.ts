@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { festivals } from "../ui/festivals";
 
 export function mountPersonalizationSettings(root: HTMLElement): void {
@@ -24,8 +25,9 @@ export function mountPersonalizationSettings(root: HTMLElement): void {
       document.documentElement.dataset;
     for (const choice of choices)
       choice.checked = choice.value === festivalMode;
-    current.textContent =
-      festivals.find((item) => item.code === festival)?.name ?? "普通配色";
+    current.textContent = t(
+      festivals.find((item) => item.code === festival)?.name ?? "普通配色",
+    );
   };
   syncFestival();
   theme.addEventListener("change", () => {

@@ -1,5 +1,5 @@
 import { requestSecurityProof } from "./security-proof";
-import { confirmTranslated } from "../i18n";
+import { confirmTranslated, t } from "../i18n";
 import {
   beginTwoFactor,
   changeEmail,
@@ -49,7 +49,7 @@ export function mountSecuritySettings(
       return target;
     };
     const recoveryCard = cards.find((card) =>
-      card.textContent?.includes("恢复密钥"),
+      Boolean(card.querySelector("[data-role=recovery-count]")),
     );
     cards.forEach((card, index) => {
       const column =
@@ -289,9 +289,11 @@ export function mountSecuritySettings(
     recoveryGenerate.hidden = false;
     recoveryGenerate.disabled = !account.twoFactorEnabled || recoveryCount > 0;
     root.querySelector<HTMLElement>("[data-role=recovery-count]")!.textContent =
-      usedUp
-        ? "恢复密钥已用完，请立即重新生成"
-        : `当前已生成 ${recoveryCount} 个恢复密钥`;
+      t(
+        usedUp
+          ? "恢复密钥已用完，请立即重新生成"
+          : `当前已生成 ${recoveryCount} 个恢复密钥`,
+      );
   };
 
   const replaceRecoveryCodes = async () => {

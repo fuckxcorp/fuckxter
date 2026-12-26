@@ -1,4 +1,4 @@
-import { confirmTranslated, getLocale } from "../i18n";
+import { confirmTranslated, getLocale, t } from "../i18n";
 import { navigate } from "astro:transitions/client";
 import {
   createComment,
@@ -38,7 +38,7 @@ import {
 } from "../ui/dom";
 import { ApiError, apiEndpoint } from "../core/http";
 import { onPageReady } from "../core/page";
-import { loadPost } from "../feed/post-request";
+import { loadPost, peekPreloadedPost } from "../feed/post-request";
 import { rememberPost } from "../feed/history";
 import { openPostShareMenu } from "../ui/share";
 import { openPostRepostMenu, quotePost } from "../ui/repost";
@@ -97,7 +97,7 @@ function renderPostInfo(post: Post): HTMLElement {
   const box = el("section", "post-info shard");
   box.dataset.shard = postShard(`${post.id}:info`);
   const title = el("h4", "post-info-title");
-  title.textContent = "详情";
+  title.textContent = t("详情");
   const author = el("div", "post-info-author");
   const avatar = authorAvatar(
     post.author.handle,
@@ -116,17 +116,19 @@ function renderPostInfo(post: Post): HTMLElement {
   const rows = el("dl", "post-info-rows");
   const row = (label: string, value: string) => {
     const dt = el("dt");
-    dt.textContent = label;
+    dt.textContent = t(label);
     const dd = el("dd");
     dd.textContent = value;
     rows.append(dt, dd);
   };
   row("发布时间", fullTime(post.createdAt));
   row("帖子 ID", post.id);
-  row("正文字数", `${[...post.text].length} 字`);
+  row("正文字数", t(`${[...post.text].length} 字`));
   row(
     "互动数据",
-    `${post.stats.replies} 回帖 · ${post.stats.reposts} 转发 · ${post.stats.likes} 喜欢 · ${fmtCount(post.stats.views ?? 0)} 次浏览`,
+    t(
+      `${post.stats.replies} 回帖 · ${post.stats.reposts} 转发 · ${post.stats.likes} 喜欢 · ${fmtCount(post.stats.views ?? 0)} 次浏览`,
+    ),
   );
   box.append(title, author, rows);
   return box;
@@ -140,15 +142,18 @@ function renderHotPosts(
   const box = el("section", "hot-posts shard");
   box.dataset.shard = postShard(`${currentId}:hot`);
   const title = el("h4", "hot-title");
-  title.textContent = "热门帖子";
+  title.textContent = t("热门帖子");
   const hint = el("p", "hot-hint");
-  hint.textContent = "按浏览热度排序";
+  hint.textContent = t("按浏览热度排序");
   const list = el("div", "hot-list");
 
   if (posts === null) {
     list.append(statusRow("正在加载…"));
   } else {
-    const items = posts.filter((item) => item.id !== currentId).slice(0, limit);
+    const items = [...posts]
+      .filter((item) => item.id !== currentId)
+      .sort((a, b) => (b.stats.views ?? 0) - (a.stats.views ?? 0))
+      .slice(0, limit);
     if (items.length === 0) {
       list.append(statusRow("暂时没有其他热门帖子。"));
     }
@@ -166,7 +171,7 @@ function renderHotPosts(
       const text = el("span", "hot-text");
       text.textContent = item.text;
       const views = el("span", "hot-views");
-      views.textContent = `${fmtCount(item.stats.views ?? 0)} 次浏览`;
+      views.textContent = t(`${fmtCount(item.stats.views ?? 0)} 次浏览`);
       body.append(meta, text, views);
 
       row.append(rank, body);
@@ -182,7 +187,7 @@ function renderPostControls(post: Post): HTMLElement {
   const box = el("section", "post-controls shard");
   box.dataset.shard = postShard(`${post.id}:controls`);
   const title = el("h4", "post-controls-title");
-  title.textContent = "互动";
+  title.textContent = t("互动");
 
   const actions = el("div", "post-control-actions");
   actions.append(
@@ -338,7 +343,7 @@ function renderOriginPost(post: Post): HTMLElement {
   const article = el("article", "thread-post thread-origin shard");
   article.dataset.shard = postShard(post.id);
   const kind = el("span", "thread-kind");
-  kind.textContent = "发起";
+  kind.textContent = t("发起");
   const avatar = authorAvatar(
     post.author.handle,
     post.author.name,
@@ -412,7 +417,7 @@ function renderReply(
   const actions = el("footer", "thread-reply-actions");
   const reply = el("button", "thread-link-btn");
   reply.type = "button";
-  reply.textContent = "回复";
+  reply.textContent = t("回复");
   // 就地回复：输入框直接长在这一层下面，不再把页面拽回顶部的主输入框
   const inlineHost = el("div", "reply-inline");
   inlineHost.hidden = true;
@@ -545,7 +550,7 @@ function renderReply(
   if (me && (canModerate || comment.author.handle === me.profile.handle)) {
     const remove = el("button", "thread-link-btn is-danger");
     remove.type = "button";
-    remove.textContent = "删除";
+    remove.textContent = t("删除");
     remove.addEventListener("click", async () => {
       const message = descendantCount
         ? `这条回帖下有 ${descendantCount} 条楼中楼回复，删除后会一并删除。确定继续吗？`
@@ -579,9 +584,9 @@ function renderThread(
   const thread = el("section", "thread");
   const head = el("header", "thread-head");
   const title = el("h1");
-  title.textContent = "帖子线程";
+  title.textContent = t("帖子线程");
   const hint = el("p");
-  hint.textContent = "发起与回帖按时间排列";
+  hint.textContent = t("发起与回帖按时间排列");
   head.append(title, hint);
 
   const replies = initialReplies ?? el("section", "thread-replies");
@@ -590,7 +595,7 @@ function renderThread(
   if (!repliesHead || !repliesCount) {
     repliesHead = el("header", "replies-head");
     const repliesTitle = el("h2");
-    repliesTitle.textContent = "回帖";
+    repliesTitle.textContent = t("回帖");
     repliesCount = el("span");
     repliesCount.textContent = "0";
     repliesHead.append(repliesTitle, repliesCount);
@@ -620,7 +625,7 @@ function renderThread(
     count.textContent = `0 / ${MAX_COMMENT_CHARS}`;
     const submit = el("button", "primary-btn comment-submit reply-submit");
     submit.type = "button";
-    submit.textContent = "回复";
+    submit.textContent = t("回复");
     const actions = el("div", "thread-composer-actions reply-composer-actions");
     const media = mediaDrafts.get(fieldId) ?? [];
     mediaDrafts.set(fieldId, media);
@@ -632,7 +637,7 @@ function renderThread(
     picker.hidden = true;
     const attach = el("button", "ghost-btn reply-attach");
     attach.type = "button";
-    attach.textContent = "添加图片";
+    attach.textContent = t("添加图片");
     attach.disabled = !getAccount();
     const error = el("p", "thread-status");
     error.setAttribute("aria-live", "polite");
@@ -695,7 +700,7 @@ function renderThread(
       } finally {
         delete submit.dataset.uploading;
         if (host) delete host.dataset.busy;
-        attach.textContent = "添加图片";
+        attach.textContent = t("添加图片");
         syncMedia();
       }
     });
@@ -936,7 +941,7 @@ function renderThread(
         cancel.disabled = false;
         delete host.dataset.busy;
         delete send.dataset.busy;
-        send.textContent = "回复";
+        send.textContent = t("回复");
         sync();
         syncMedia();
       }
@@ -1328,7 +1333,7 @@ function renderThread(
     } finally {
       delete submit.dataset.busy;
       input.disabled = !me;
-      submit.textContent = "回复";
+      submit.textContent = t("回复");
       syncCommentSubmit();
       syncComposerMedia();
     }
@@ -1407,16 +1412,29 @@ const mount = async () => {
   const side = container.querySelector<HTMLElement>("[data-role=post-side]")!;
 
   const bootstrap = readPostBootstrap();
-  const postRequest = parsedPath
-    ? !getAccount() &&
-      bootstrap?.author.handle.toLowerCase() === parsedPath.handle &&
-      bootstrap.slug.toLowerCase() === parsedPath.slug
-      ? Promise.resolve(bootstrap)
-      : loadPost(parsedPath.handle, parsedPath.slug)
-    : Promise.resolve(null);
+  const preloaded = parsedPath
+    ? peekPreloadedPost(parsedPath.handle, parsedPath.slug)
+    : null;
+  const bootstrapMatches = Boolean(
+    parsedPath &&
+    bootstrap &&
+    bootstrap.author.handle.toLowerCase() === parsedPath.handle &&
+    bootstrap.slug.toLowerCase() === parsedPath.slug,
+  );
+  // 点击帖子或边缘 SSR 首屏时立刻出图出正文，不再干等接口往返导致像“TS 后生成”
+  const instantPost = preloaded ?? (bootstrapMatches ? bootstrap : null);
+  const postRequest = instantPost
+    ? Promise.resolve(instantPost)
+    : parsedPath
+      ? loadPost(parsedPath.handle, parsedPath.slug)
+      : Promise.resolve(null);
+  const refreshRequest =
+    parsedPath && !preloaded && getAccount()
+      ? loadPost(parsedPath.handle, parsedPath.slug)
+      : null;
 
-  void Promise.all([postRequest, sessionPromise])
-    .then(([post]) => {
+  void postRequest
+    .then((post) => {
       if (!container.isConnected) return;
       if (!post) {
         return;
@@ -1428,6 +1446,10 @@ const mount = async () => {
       rememberPost(post);
       const controls = renderPostControls(post);
       const initialReplies = host.querySelector<HTMLElement>(".thread-replies");
+      const ssrOrigin =
+        bootstrapMatches && bootstrap?.id === post.id
+          ? (host.querySelector<HTMLElement>(".thread-origin") ?? undefined)
+          : undefined;
       const { thread } = renderThread(
         post,
         getAccount()?.profile.handle === post.author.handle,
@@ -1443,10 +1465,37 @@ const mount = async () => {
         },
         initialReplies ?? undefined,
         host.querySelector<HTMLElement>(".thread-composer") ?? undefined,
-        bootstrap === post
-          ? (host.querySelector<HTMLElement>(".thread-origin") ?? undefined)
-          : undefined,
+        ssrOrigin,
       );
+      if (refreshRequest) {
+        void refreshRequest
+          .then((fresh) => {
+            if (!fresh || !container.isConnected) return;
+            Object.assign(post, fresh);
+            const likeBtn = controls.querySelector<HTMLButtonElement>(
+              '[data-action="like"]',
+            );
+            const repostBtn = controls.querySelector<HTMLButtonElement>(
+              '[data-action="repost"]',
+            );
+            likeBtn?.classList.toggle("is-liked", Boolean(fresh.viewer?.liked));
+            repostBtn?.classList.toggle(
+              "is-reposted",
+              Boolean(fresh.viewer?.reposted),
+            );
+            const followBtn = side.querySelector<HTMLButtonElement>(
+              ".post-info .follow-btn",
+            );
+            if (followBtn) {
+              followBtn.hidden = Boolean(fresh.viewer?.isAuthor);
+              setFollowButtonState(
+                followBtn,
+                Boolean(fresh.viewer?.followingAuthor),
+              );
+            }
+          })
+          .catch(() => {});
+      }
       const me = getAccount()?.profile.handle;
       if (me) {
         for (const button of thread.querySelectorAll<HTMLButtonElement>(

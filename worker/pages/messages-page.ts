@@ -2,6 +2,7 @@ import { escapeHtml } from "../../shared/rich-text";
 import { getOptionalUser } from "../accounts/security";
 import { countUnreadMessages, listConversations } from "../messages/messages";
 import { resolveApiOrigin, type Env } from "../shared/platform";
+import { ssrText } from "./ssr-i18n";
 
 function apiUrl(apiOrigin: string, value: string | null | undefined): string {
   if (!value) return "/user.avif";
@@ -13,6 +14,7 @@ export async function withMessagesPageHtml(
   env: Env,
   url: URL,
   response: Response,
+  locale = "zh-CN",
 ): Promise<Response> {
   if (request.method !== "GET") return response;
   try {
@@ -25,14 +27,14 @@ export async function withMessagesPageHtml(
     const apiOrigin = resolveApiOrigin(env, url);
     const summary =
       unread > 0
-        ? `${threads.length} 个会话 · ${unread} 条未读`
-        : `${threads.length} 个会话`;
+        ? `${threads.length}${ssrText(locale, "个会话")} · ${unread}${ssrText(locale, "条未读")}`
+        : `${threads.length}${ssrText(locale, "个会话")}`;
     const rows = threads
       .map((thread) => {
         const other = thread.other;
         const preview = thread.lastMessage
-          ? `${thread.lastMessage.mine ? "我：" : ""}${thread.lastMessage.body}`
-          : "还没有消息";
+          ? `${thread.lastMessage.mine ? ssrText(locale, "我：") : ""}${thread.lastMessage.body}`
+          : ssrText(locale, "还没有消息");
         return `<a class="thread${thread.unread > 0 ? " is-unread" : ""}" href="/messages/${encodeURIComponent(other.handle)}" data-handle="${escapeHtml(other.handle)}"><span class="avatar thread-avatar"><img class="avatar-image" src="${escapeHtml(apiUrl(apiOrigin, other.avatarUrl))}" alt="${escapeHtml(other.name)}" loading="lazy" decoding="async"></span><span class="thread-body"><span class="thread-top"><strong>${escapeHtml(other.name)}</strong><small>@${escapeHtml(other.handle)}</small><time datetime="${escapeHtml(thread.lastMessage?.createdAt ?? thread.lastMessageAt)}"></time></span><span class="thread-preview">${escapeHtml(preview)}</span></span>${thread.unread > 0 ? `<span class="thread-unread">${thread.unread}</span>` : ""}</a>`;
       })
       .join("");

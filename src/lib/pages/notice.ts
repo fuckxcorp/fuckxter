@@ -1,4 +1,5 @@
 import { navigate } from "astro:transitions/client";
+import { t } from "../i18n";
 import { getNotifications, markNotificationsRead } from "../accounts/api";
 import { hydrateSession } from "../accounts/auth";
 import { avatarGradient, el, ICONS, relativeTime } from "../ui/dom";
@@ -34,28 +35,28 @@ function noticeMessage(notice: Notification): {
 } {
   if (notice.type === "reply") {
     return {
-      action: "回帖了你的帖子",
+      action: t("回帖了你的帖子"),
       detail: notice.comment?.text ?? notice.post?.text ?? "",
     };
   }
   if (notice.type === "like") {
     return {
-      action: "赞了你的帖子",
+      action: t("赞了你的帖子"),
       detail: notice.post?.text ?? "",
     };
   }
   if (notice.type === "repost") {
     return {
-      action: "转发了你的帖子",
+      action: t("转发了你的帖子"),
       detail: notice.post?.text ?? "",
     };
   }
   if (notice.type === "follow") {
-    return { action: "关注了你", detail: "查看对方的主页" };
+    return { action: t("关注了你"), detail: t("查看对方的主页") };
   }
   return {
-    action: String(notice.data.title ?? "系统通知"),
-    detail: String(notice.data.body ?? ""),
+    action: t(String(notice.data.title ?? "系统通知")),
+    detail: t(String(notice.data.body ?? "")),
   };
 }
 
@@ -111,10 +112,10 @@ const mount = async () => {
 
   const current = await hydrateSession();
   if (!current) {
-    summary.textContent = "登录后查看通知";
+    summary.textContent = t("登录后查看通知");
     const link = el("a", "primary-btn notice-login");
     link.href = "/";
-    link.textContent = "返回首页登录";
+    link.textContent = t("返回首页登录");
     list.replaceChildren(link);
     list.setAttribute("aria-busy", "false");
     return;
@@ -125,7 +126,9 @@ const mount = async () => {
   const seen = new Set<string>();
 
   const updateSummary = () => {
-    summary.textContent = unread > 0 ? `${unread} 条未读通知` : "没有未读通知";
+    summary.textContent = t(
+      unread > 0 ? `${unread} 条未读通知` : "没有未读通知",
+    );
     readAll.disabled = unread === 0;
   };
 

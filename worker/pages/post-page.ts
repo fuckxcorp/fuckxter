@@ -5,6 +5,7 @@ import {
 } from "../../shared/rich-text";
 import { getPostByPath } from "../posts/posts";
 import { resolveApiOrigin, type Env } from "../shared/platform";
+import { ssrText } from "./ssr-i18n";
 
 const POST_PATH = /^\/post\/([^/]+)\/([^/]+)\/?$/i;
 const TITLE_EXCERPT = 48;
@@ -62,8 +63,8 @@ function renderOriginPost(post: Post, origin: string, locale: string): string {
 
   return [
     `<article class="thread-post thread-origin shard" data-shard="${postShard(post.id)}">`,
-    `<span class="thread-kind">发起</span>`,
-    `<a class="avatar avatar-link" data-handle="${handle}" href="/user/${encodeURIComponent(post.author.handle)}" title="查看 @${handle} 的主页" aria-label="查看 ${escapeHtml(post.author.name)}（@${handle}）的主页">`,
+    `<span class="thread-kind">${escapeHtml(ssrText(locale, "发起"))}</span>`,
+    `<a class="avatar avatar-link" data-handle="${handle}" href="/user/${encodeURIComponent(post.author.handle)}" title="@${handle}" aria-label="${escapeHtml(post.author.name)} (@${handle})">`,
     `<span class="avatar-fallback">${escapeHtml(initial)}</span>`,
     `<img class="avatar-image" src="${escapeHtml(avatar)}" alt="${escapeHtml(post.author.name)}" loading="lazy" decoding="async">`,
     `</a>`,
@@ -82,15 +83,16 @@ function renderOriginPost(post: Post, origin: string, locale: string): string {
   ].join("");
 }
 
-function renderReplyComposer(post: Post): string {
+function renderReplyComposer(post: Post, locale: string): string {
   const inputId = `reply-${encodeURIComponent(post.id)}`;
+  const t = (key: string) => escapeHtml(ssrText(locale, key));
   return [
     `<section class="thread-composer shard" data-shard="${postShard(`${post.id}:composer`)}" aria-busy="true">`,
     `<span class="avatar" aria-hidden="true"></span>`,
     `<div class="composer-body">`,
-    `<textarea id="${escapeHtml(inputId)}" name="reply" class="comment-input side-comment-input reply-composer-input" rows="2" maxlength="1000" placeholder="正在加载" aria-label="回复内容" autocomplete="off" disabled></textarea>`,
+    `<textarea id="${escapeHtml(inputId)}" name="reply" class="comment-input side-comment-input reply-composer-input" rows="2" maxlength="1000" placeholder="${t("正在加载")}" aria-label="${t("回复")}" autocomplete="off" disabled></textarea>`,
     `<p class="thread-status" aria-live="polite"></p>`,
-    `<div class="thread-composer-actions reply-composer-actions"><span class="comment-count">0 / 1000</span><button type="button" class="primary-btn comment-submit reply-submit" disabled>回复</button></div>`,
+    `<div class="thread-composer-actions reply-composer-actions"><span class="comment-count">0 / 1000</span><button type="button" class="primary-btn comment-submit reply-submit" disabled>${t("回复")}</button></div>`,
     `</div>`,
     `</section>`,
   ].join("");
@@ -109,21 +111,22 @@ const SIDE_ICONS = {
 function renderSide(post: Post, origin: string, locale: string): string {
   const avatar = absolute(origin, post.author.avatarUrl) ?? AVATAR_FALLBACK;
   const initial = [...post.author.name.trim()][0]?.toLocaleUpperCase() ?? "?";
+  const t = (key: string) => escapeHtml(ssrText(locale, key));
   const count = (value: number) =>
     value > 0
       ? `<span class="action-count">${value}</span>`
       : '<span class="action-count"></span>';
   const action = (name: keyof typeof SIDE_ICONS, label: string, value = 0) =>
-    `<button type="button" class="action" data-action="${name}" data-count="${value}" aria-label="${label}" title="${label}"${name === "repost" ? ' aria-haspopup="menu"' : ""}>${SIDE_ICONS[name]}${count(value)}</button>`;
+    `<button type="button" class="action" data-action="${name}" data-count="${value}" aria-label="${t(label)}" title="${t(label)}"${name === "repost" ? ' aria-haspopup="menu"' : ""}>${SIDE_ICONS[name]}${count(value)}</button>`;
 
   return [
     `<section class="post-info shard" data-shard="${postShard(`${post.id}:info`)}">`,
-    `<h4 class="post-info-title">详情</h4>`,
-    `<div class="post-info-author"><a class="avatar avatar-link" data-handle="${escapeHtml(post.author.handle)}" href="/user/${encodeURIComponent(post.author.handle)}"><span class="avatar-fallback">${escapeHtml(initial)}</span><img class="avatar-image" src="${escapeHtml(avatar)}" alt="${escapeHtml(post.author.name)}" loading="lazy" decoding="async"></a><div><strong>${escapeHtml(post.author.name)}</strong><small>@${escapeHtml(post.author.handle)}</small></div><button type="button" class="follow-btn" data-handle="${escapeHtml(post.author.handle)}" data-following="false">关注</button></div>`,
-    `<dl class="post-info-rows"><dt>发布时间</dt><dd>${escapeHtml(formatTime(post.createdAt, locale))}</dd><dt>帖子 ID</dt><dd>${escapeHtml(post.id)}</dd><dt>正文字数</dt><dd>${[...post.text].length} 字</dd><dt>互动数据</dt><dd>${post.stats.replies} 回帖 · ${post.stats.reposts} 转发 · ${post.stats.likes} 喜欢 · ${post.stats.views} 次浏览</dd></dl>`,
+    `<h4 class="post-info-title">${t("详情")}</h4>`,
+    `<div class="post-info-author"><a class="avatar avatar-link" data-handle="${escapeHtml(post.author.handle)}" href="/user/${encodeURIComponent(post.author.handle)}"><span class="avatar-fallback">${escapeHtml(initial)}</span><img class="avatar-image" src="${escapeHtml(avatar)}" alt="${escapeHtml(post.author.name)}" loading="lazy" decoding="async"></a><div><strong>${escapeHtml(post.author.name)}</strong><small>@${escapeHtml(post.author.handle)}</small></div><button type="button" class="follow-btn" data-handle="${escapeHtml(post.author.handle)}" data-following="false">${t("关注")}</button></div>`,
+    `<dl class="post-info-rows"><dt>${t("发布时间")}</dt><dd>${escapeHtml(formatTime(post.createdAt, locale))}</dd><dt>${t("帖子 ID")}</dt><dd>${escapeHtml(post.id)}</dd><dt>${t("正文字数")}</dt><dd>${[...post.text].length}${t("字")}</dd><dt>${t("互动数据")}</dt><dd>${post.stats.replies} ${t("回帖")} · ${post.stats.reposts} ${t("转发")} · ${post.stats.likes} ${t("喜欢")} · ${post.stats.views}${t("次浏览")}</dd></dl>`,
     `</section>`,
-    `<section class="post-controls shard" data-shard="${postShard(`${post.id}:controls`)}"><h4 class="post-controls-title">互动</h4><div class="post-control-actions">${action("reply", "回帖", post.stats.replies)}${action("repost", "转发", post.stats.reposts)}${action("like", "喜欢", post.stats.likes)}${action("share", "分享")}</div></section>`,
-    `<section class="hot-posts shard" data-shard="${postShard(`${post.id}:hot`)}"><h4 class="hot-title">热门帖子</h4><p class="hot-hint">按浏览热度排序</p><div class="hot-list"><div class="status">正在加载…</div></div></section>`,
+    `<section class="post-controls shard" data-shard="${postShard(`${post.id}:controls`)}"><h4 class="post-controls-title">${t("互动")}</h4><div class="post-control-actions">${action("reply", "回帖", post.stats.replies)}${action("repost", "转发", post.stats.reposts)}${action("like", "喜欢", post.stats.likes)}${action("share", "分享")}</div></section>`,
+    `<section class="hot-posts shard" data-shard="${postShard(`${post.id}:hot`)}"><h4 class="hot-title">${t("热门帖子")}</h4><p class="hot-hint">${t("按浏览热度排序")}</p><div class="hot-list"><div class="status">${t("正在加载…")}</div></div></section>`,
   ].join("");
 }
 
@@ -206,7 +209,7 @@ export async function withPostPageHtml(
       })
       .on(".thread-composer", {
         element(element) {
-          element.replace(renderReplyComposer(post), { html: true });
+          element.replace(renderReplyComposer(post, locale), { html: true });
         },
       })
       .on(".post-side", {

@@ -1,4 +1,5 @@
 import { navigate } from "astro:transitions/client";
+import { t } from "../i18n";
 import { MAX_DM_CHARS } from "../../../shared/rich-text";
 import {
   getConversation,
@@ -97,7 +98,7 @@ function renderThreads(container: HTMLElement, threads: Conversation[]): void {
       text.dataset.noTranslate = "";
       text.textContent = thread.lastMessage.body;
       preview.append(text);
-    } else preview.textContent = "还没有消息";
+    } else preview.textContent = t("还没有消息");
 
     body.append(top, preview);
     row.append(body);
@@ -147,7 +148,7 @@ function quickStartChip(person: MessageSuggestion): HTMLElement {
   chip.append(name);
   if (person.mutual) {
     const badge = el("span", "quick-start-badge");
-    badge.textContent = "互关";
+    badge.textContent = t("互关");
     chip.append(badge);
   }
   chip.title = person.hasThread
@@ -173,7 +174,7 @@ function messageRow(message: DirectMessage): HTMLElement {
     const recall = el("button", "chat-recall");
     recall.type = "button";
     recall.dataset.recall = message.id;
-    recall.textContent = "撤回";
+    recall.textContent = t("撤回");
     foot.append(recall);
   }
   const wrap = el("div", "chat-bubble-wrap");
@@ -268,7 +269,7 @@ async function mountConversation(
   userLink.href = userPath(handle);
   profileLink.href = userPath(handle);
   input.disabled = true;
-  backBtn.textContent = "← 返回私信";
+  backBtn.textContent = t("← 返回私信");
   backBtn.onclick = () => void navigate(messagesPath());
 
   const setStatus = (message: string) => {
@@ -296,11 +297,11 @@ async function mountConversation(
   let initialized = false;
   const more = el("button", "ghost-btn chat-more");
   more.type = "button";
-  more.textContent = "加载更早消息";
+  more.textContent = t("加载更早消息");
   more.hidden = true;
   const notice = el("button", "ghost-btn chat-new");
   notice.type = "button";
-  notice.textContent = "有新消息";
+  notice.textContent = t("有新消息");
   notice.hidden = true;
   list.before(notice);
   notice.onclick = () => {
@@ -387,7 +388,7 @@ async function mountConversation(
       applyConversation(page.user, page.messages);
       canSend = page.canSend !== false;
       input.disabled = !canSend;
-      input.placeholder = canSend ? "写点私信…" : "对方设置了私信权限";
+      input.placeholder = t(canSend ? "写点私信…" : "对方设置了私信权限");
       syncSendState();
       if (page.unread > 0) await markConversationRead(handle);
       if (!canSend)
@@ -457,7 +458,7 @@ async function mountConversation(
     const id = button?.dataset.recall;
     if (!button || !id) return;
     button.disabled = true;
-    button.textContent = "撤回中…";
+    button.textContent = t("撤回中…");
     void recallDirectMessage(handle, id)
       .then((page) => {
         stored.delete(id);
@@ -466,7 +467,7 @@ async function mountConversation(
       })
       .catch(() => {
         button.disabled = false;
-        button.textContent = "撤回";
+        button.textContent = t("撤回");
         showToast("撤回失败，请重试");
       });
   });
@@ -565,14 +566,15 @@ async function mountThreadList(root: HTMLElement): Promise<void> {
       }
       renderQuickStart(quickHint, quickList, page.suggestions ?? []);
       empty.hidden = page.threads.length > 0;
-      summary.textContent =
+      summary.textContent = t(
         page.unread > 0
           ? `${page.threads.length} 个会话 · ${page.unread} 条未读`
-          : `${page.threads.length} 个会话`;
+          : `${page.threads.length} 个会话`,
+      );
     } catch {
       if (!root.isConnected) return;
       list.replaceChildren(statusRow("私信列表加载失败，请稍后再试。"));
-      summary.textContent = "加载失败";
+      summary.textContent = t("加载失败");
     }
   };
   root.addEventListener(LIVE_EVENT, () => void refresh());

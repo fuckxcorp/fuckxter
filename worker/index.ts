@@ -392,7 +392,7 @@ export default {
         assetPath === "/messages/" &&
         normalizePagePath(logicalPath) === "/messages"
       ) {
-        return withMessagesPageHtml(request, env, url, response);
+        return withMessagesPageHtml(request, env, url, response, locale);
       }
       if (assetPath === "/" && request.method === "GET") {
         return cachePage(response, true);

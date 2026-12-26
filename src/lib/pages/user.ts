@@ -1,4 +1,4 @@
-import { confirmTranslated, getLocale } from "../i18n";
+import { confirmTranslated, getLocale, t } from "../i18n";
 import { navigate } from "astro:transitions/client";
 import {
   deletePost,
@@ -105,9 +105,8 @@ function fillUserProfile(
   role<HTMLElement>("name").removeAttribute("data-i18n-ui");
   role<HTMLElement>("name").textContent = profile.name;
   role<HTMLElement>("handle").textContent = `@${profile.handle}`;
-  role<HTMLElement>("bio").toggleAttribute("data-i18n-ui", !profile.bio);
   role<HTMLElement>("bio").textContent =
-    profile.bio || "这个人很懒，什么都没有写。";
+    profile.bio || t("这个人很懒，什么都没有写。");
   verified.toggleAttribute("hidden", !profile.verified);
   role<HTMLElement>("deleted").toggleAttribute("hidden", !deleted);
   followersChip.href = `${userPath(profile.handle)}/followers`;
@@ -525,7 +524,9 @@ const mount = async () => {
         return;
       }
 
-      const initial = bootstrap?.handle === handle ? bootstrap.profile : null;
+      const bootstrapMatches =
+        bootstrap?.handle.toLowerCase() === handle.toLowerCase();
+      const initial = bootstrapMatches ? bootstrap!.profile : null;
       void (initial ? Promise.resolve(initial) : getUserProfile(handle))
         .then((profile) => {
           currentProfile = profile;
@@ -558,13 +559,12 @@ const mount = async () => {
             error instanceof Error ? error.message : "用户加载失败。";
         });
 
-      let initialPage =
-        bootstrap?.handle === handle
-          ? {
-              posts: bootstrap.posts,
-              nextCursor: bootstrap.nextCursor,
-            }
-          : null;
+      let initialPage = bootstrapMatches
+        ? {
+            posts: bootstrap!.posts,
+            nextCursor: bootstrap!.nextCursor,
+          }
+        : null;
       let cursor: string | null = null;
       let loadingPosts = false;
       reloadPosts = async (): Promise<void> => {
@@ -586,7 +586,7 @@ const mount = async () => {
         if (!cursor || loadingPosts) return;
         loadingPosts = true;
         more.disabled = true;
-        more.textContent = "加载中…";
+        more.textContent = t("加载中…");
         try {
           const page = await getUserPostPage(handle, cursor);
           cursor = page.nextCursor;
@@ -598,7 +598,7 @@ const mount = async () => {
         } finally {
           loadingPosts = false;
           more.disabled = false;
-          more.textContent = "加载更多";
+          more.textContent = t("加载更多");
         }
       };
       void reloadPosts();

@@ -84,6 +84,10 @@ export function getLocale(): string {
   return language === "vi-Hani" ? "vi-VN" : language;
 }
 
+export function i18nReady(): Promise<void> {
+  return loadCatalog(getLanguage());
+}
+
 /** 显式翻译接口：供动态 DOM 渲染与交互提示使用，无 MutationObserver 开销。 */
 export function t(source: string): string {
   const language = getLanguage();
@@ -131,13 +135,21 @@ function hasGlyph(char: string, font: string): boolean {
 function paintNomElement(wrapper: HTMLElement, text: string): void {
   const font = getComputedStyle(wrapper).fontFamily;
   const children: (Node | string)[] = [];
+  let plain = "";
+  const flush = () => {
+    if (plain) {
+      children.push(plain);
+      plain = "";
+    }
+  };
   for (const part of text.split(/(@[^\s·，:：)）…。?!？!]+)/gu)) {
     if (part.startsWith("@")) {
-      children.push(part);
+      plain += part;
       continue;
     }
     for (const char of part) {
       if (nomChars.has(char) && !hasGlyph(char, font)) {
+        flush();
         const glyph = document.createElement("span");
         glyph.className = "nom-glyph";
         glyph.setAttribute("aria-label", char);
@@ -150,10 +162,11 @@ function paintNomElement(wrapper: HTMLElement, text: string): void {
         glyph.append(span);
         children.push(glyph);
       } else {
-        children.push(char);
+        plain += char;
       }
     }
   }
+  flush();
   wrapper.replaceChildren(...children);
 }
 

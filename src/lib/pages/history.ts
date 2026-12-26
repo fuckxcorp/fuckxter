@@ -1,4 +1,4 @@
-import { confirmTranslated, getLocale } from "../i18n";
+import { confirmTranslated, getLocale, t } from "../i18n";
 import { getPostByPath } from "../accounts/api";
 import { navigate } from "astro:transitions/client";
 import { parsePostPath } from "../core/urls";
@@ -35,7 +35,7 @@ onPageReady(() => {
           id: visit.id,
           slug: path?.slug ?? "",
           author: { id: "", handle: path?.handle ?? "", name: visit.name },
-          text: "正在加载帖子…",
+          text: t("正在加载帖子…"),
           createdAt: visit.at,
           stats: { replies: 0, reposts: 0, likes: 0, views: 0 },
         },
@@ -51,10 +51,12 @@ onPageReady(() => {
       const foot = el("footer", "history-foot");
       const time = el("time");
       time.dateTime = visit.at;
-      time.textContent = `浏览于 ${new Date(visit.at).toLocaleString(getLocale())}`;
+      time.textContent = t(
+        `浏览于 ${new Date(visit.at).toLocaleString(getLocale())}`,
+      );
       const open = el("a", "history-open");
       open.href = visit.path;
-      open.textContent = "查看帖子 →";
+      open.textContent = t("查看帖子 →");
       foot.append(time, open);
       node.querySelector(".post-body")!.append(foot);
       return node;

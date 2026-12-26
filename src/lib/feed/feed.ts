@@ -119,7 +119,7 @@ function searchHead(result: SearchResult, exit: () => void): HTMLElement {
   );
   const exitBtn = el("button", "search-exit");
   exitBtn.type = "button";
-  exitBtn.textContent = "返回推荐流";
+  exitBtn.textContent = t("返回推荐流");
   exitBtn.addEventListener("click", exit);
   head.append(label, exitBtn);
   return head;
@@ -129,7 +129,7 @@ function searchUsersSection(result: SearchResult): HTMLElement | null {
   if (result.users.length === 0) return null;
   const section = el("section", "search-users");
   const title = el("h2", "search-users-title");
-  title.textContent = "用户";
+  title.textContent = t("用户");
   section.append(title);
   for (const user of result.users) {
     const row = el("div", "search-user");
@@ -310,7 +310,7 @@ export function mountFeed(container: HTMLElement): FeedControls {
   const setVisibility = (value: Post["visibility"]) => {
     selectedVisibility = value;
     if (visibilityValue)
-      visibilityValue.textContent = VISIBILITY_LABELS[value ?? "public"];
+      visibilityValue.textContent = t(VISIBILITY_LABELS[value ?? "public"]);
     visibilityMenu
       ?.querySelectorAll<HTMLButtonElement>("[data-visibility-choice]")
       .forEach((item) => {
@@ -326,9 +326,9 @@ export function mountFeed(container: HTMLElement): FeedControls {
     emptyLabel = "平台存储",
   ): string => {
     const current = options.find((config) => config.id === selectedStorageId);
-    if (!current) return emptyLabel;
+    if (!current) return t(emptyLabel);
     return `${current.name} · ${current.bucket}${
-      current.isDefault ? "（默认）" : ""
+      current.isDefault ? t("（默认）") : ""
     }`;
   };
 
@@ -338,12 +338,12 @@ export function mountFeed(container: HTMLElement): FeedControls {
   ) => {
     mediaStorageValue.textContent = storageLabel(options, emptyLabel);
     mediaStorageMenu.replaceChildren(
-      menuChoice("", emptyLabel, "storageChoice", selectedStorageId === ""),
+      menuChoice("", t(emptyLabel), "storageChoice", selectedStorageId === ""),
       ...options.map((config) =>
         menuChoice(
           config.id,
           `${config.name} · ${config.bucket}${
-            config.isDefault ? "（默认）" : ""
+            config.isDefault ? t("（默认）") : ""
           }`,
           "storageChoice",
           config.id === selectedStorageId,
@@ -452,14 +452,16 @@ export function mountFeed(container: HTMLElement): FeedControls {
     image.decoding = "async";
     composerAvatar.replaceChildren(image);
     composerAuthHint.hidden = Boolean(account);
-    composerBtn.textContent = account ? "发帖" : "注册后发帖";
+    composerBtn.textContent = t(account ? "发帖" : "注册后发帖");
     const composerLength = [...composerInput.value].length;
     composerBtn.disabled =
       !account ||
       composerLength === 0 ||
       composerLength > MAX_CHARS ||
       uploadingMedia;
-    composerInput.placeholder = account ? "有什么新鲜事？" : "注册后才能发帖";
+    composerInput.placeholder = t(
+      account ? "有什么新鲜事？" : "注册后才能发帖",
+    );
     mediaStorageWrap.hidden = !account;
     mediaStorageTrigger.disabled = !account;
     const ownerKey = account ? draftKey(account) : null;
@@ -1432,7 +1434,7 @@ export function mountFeed(container: HTMLElement): FeedControls {
     selectedMedia = [];
     mediaStatus.textContent = "";
     mediaStatus.hidden = true;
-    composerBtn.textContent = getAccount() ? "发帖" : "注册后发帖";
+    composerBtn.textContent = t(getAccount() ? "发帖" : "注册后发帖");
     syncComposer();
   };
 
@@ -1475,7 +1477,7 @@ export function mountFeed(container: HTMLElement): FeedControls {
   const uploadFiles = async (files: File[], keep: boolean) => {
     uploadingMedia = true;
     attachMediaBtn.disabled = true;
-    mediaStatus.textContent = "上传中…";
+    mediaStatus.textContent = t("上传中…");
     mediaStatus.hidden = false;
     syncComposer();
     if (!keep) {
@@ -1576,7 +1578,7 @@ export function mountFeed(container: HTMLElement): FeedControls {
     if (!text) return;
     const label = composerBtn.textContent;
     composerBtn.disabled = true;
-    composerBtn.textContent = "发送中…";
+    composerBtn.textContent = t("发送中…");
     mediaStatus.textContent = "";
     mediaStatus.hidden = true;
     try {
@@ -1604,14 +1606,14 @@ export function mountFeed(container: HTMLElement): FeedControls {
       }
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) {
-        composerBtn.textContent = "注册后发帖";
+        composerBtn.textContent = t("注册后发帖");
         composerBtn.disabled = false;
         requestAuthentication();
         return;
       }
       const message =
         error instanceof Error ? error.message : "发送失败，请稍后重试。";
-      composerBtn.textContent = "发送失败";
+      composerBtn.textContent = t("发送失败");
       mediaStatus.textContent = message;
       mediaStatus.hidden = false;
       setTimeout(() => {

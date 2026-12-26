@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { navigate } from "astro:transitions/client";
 import { getSavedPosts, toggleSave } from "../accounts/api";
 import { avatarGradient, el, relativeTime } from "../ui/dom";
@@ -16,7 +17,7 @@ export function mountSavedSettings(root: HTMLElement): void {
     try {
       const posts = await getSavedPosts();
       postsById.clear();
-      savedEmpty.textContent = "还没有收藏内容";
+      savedEmpty.textContent = t("还没有收藏内容");
       savedEmpty.hidden = posts.length > 0;
       savedList.replaceChildren(
         ...posts.map((post) => {
@@ -47,7 +48,7 @@ export function mountSavedSettings(root: HTMLElement): void {
           handle.dataset.noTranslate = "";
           handle.textContent = `@${post.author.handle}`;
           const action = el("span", "notice-action");
-          action.textContent = "留作回看";
+          action.textContent = t("留作回看");
           const time = el("time", "notice-time");
           time.dateTime = post.createdAt;
           time.textContent = relativeTime(post.createdAt);
@@ -57,14 +58,14 @@ export function mountSavedSettings(root: HTMLElement): void {
           const content = el("div", "notice-content");
           const text = el("p", "notice-text");
           if (post.text) text.dataset.noTranslate = "";
-          text.textContent = post.text || "（图片帖子）";
+          text.textContent = post.text || t("（图片帖子）");
           const actions = el("footer", "saved-actions");
           const remove = el("button", "saved-remove");
           remove.type = "button";
-          remove.textContent = "取消收藏";
-          remove.title = "取消收藏";
+          remove.textContent = t("取消收藏");
+          remove.title = t("取消收藏");
           const openHint = el("span", "notice-open-hint");
-          openHint.textContent = "查看帖子 →";
+          openHint.textContent = t("查看帖子 →");
           actions.append(remove, openHint);
           content.append(text, actions);
           item.append(actor, content);
