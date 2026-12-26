@@ -1,7 +1,10 @@
 ---
 import "../../styles/notice.css";
 import Notice from "../../layouts/Notice.astro";
-export { getLocaleStaticPaths as getStaticPaths } from "../../lib/i18n/server";
+import { getLocaleStaticPaths } from "../../lib/i18n/server";
+export function getStaticPaths() {
+  return getLocaleStaticPaths();
+}
 ---
 
 <Notice

@@ -10,16 +10,15 @@ interface Props {
   section: SettingsSection;
 }
 
-const SECTIONS: SettingsSection[] = [
-  "personalization",
-  "profile",
-  "security",
-  "storage",
-];
-
 export function getStaticPaths() {
+  const sections: SettingsSection[] = [
+    "personalization",
+    "profile",
+    "security",
+    "storage",
+  ];
   return languages.flatMap((language) =>
-    SECTIONS.map((section) => ({
+    sections.map((section) => ({
       params: { locale: language.code, section },
       props: { locale: language.code, section },
     })),

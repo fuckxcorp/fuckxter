@@ -2,7 +2,10 @@
 import "../../../styles/login.css";
 
 import Layout from "../../../layouts/Layout.astro";
-export { getLocaleStaticPaths as getStaticPaths } from "../../../lib/i18n/server";
+import { getLocaleStaticPaths } from "../../../lib/i18n/server";
+export function getStaticPaths() {
+  return getLocaleStaticPaths();
+}
 ---
 
 <Layout title="登录">

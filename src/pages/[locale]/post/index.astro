@@ -3,7 +3,10 @@ import "../../../styles/post.css";
 
 import Layout from "../../../layouts/Layout.astro";
 import Header from "../../../components/Header.astro";
-export { getLocaleStaticPaths as getStaticPaths } from "../../../lib/i18n/server";
+import { getLocaleStaticPaths } from "../../../lib/i18n/server";
+export function getStaticPaths() {
+  return getLocaleStaticPaths();
+}
 ---
 
 <Layout title="详情">

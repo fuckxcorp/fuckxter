@@ -2,7 +2,10 @@
 import "../../styles/saved.css";
 
 import Notice from "../../layouts/Notice.astro";
-export { getLocaleStaticPaths as getStaticPaths } from "../../lib/i18n/server";
+import { getLocaleStaticPaths } from "../../lib/i18n/server";
+export function getStaticPaths() {
+  return getLocaleStaticPaths();
+}
 ---
 
 <Notice title="收藏" root="data-saved" subtitle="你保存的帖子">
