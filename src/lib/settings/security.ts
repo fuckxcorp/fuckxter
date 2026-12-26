@@ -24,12 +24,13 @@ export function mountSecuritySettings(
   const securityPane = root.querySelector<HTMLElement>(
     "[data-settings-pane=security]",
   )!;
-  const formGroups = [
-    ...securityPane.querySelectorAll<HTMLElement>(
-      ".security-forms:not(.security-advanced)",
-    ),
-  ];
-  if (formGroups.length > 0) {
+
+  const layoutSecurityMasonry = () => {
+    const formGroups = [
+      ...securityPane.querySelectorAll<HTMLElement>(".security-forms"),
+    ];
+    if (formGroups.length === 0) return;
+
     const cards = formGroups.flatMap((group) => [
       ...group.querySelectorAll<HTMLElement>(":scope > .fieldset"),
     ]);
@@ -41,28 +42,31 @@ export function mountSecuritySettings(
       masonry.append(column);
       return column;
     });
-    const shortestColumn = () => {
-      let target = columns[0];
-      for (const column of columns) {
-        if (column.offsetHeight < target.offsetHeight) target = column;
-      }
-      return target;
-    };
-    const recoveryCard = cards.find((card) =>
-      Boolean(card.querySelector("[data-role=recovery-count]")),
-    );
-    cards.forEach((card, index) => {
-      const column =
-        card === recoveryCard
-          ? columns[1]
-          : index < columns.length
-            ? columns[index]
-            : shortestColumn();
-      column.append(card);
-    });
+    // 先挂载到 DOM 再逐张放入卡片，offsetHeight 才能读到真实列高
     securityPane.insertBefore(masonry, formGroups[0]);
+
+    const trackedHeights = columns.map(() => 0);
+    const pickShortestColumn = () => {
+      let bestIndex = 0;
+      let bestHeight = columns[0].offsetHeight || trackedHeights[0];
+      for (let i = 1; i < columns.length; i++) {
+        const height = columns[i].offsetHeight || trackedHeights[i];
+        if (height < bestHeight) {
+          bestHeight = height;
+          bestIndex = i;
+        }
+      }
+      return bestIndex;
+    };
+
+    for (const card of cards) {
+      const columnIndex = pickShortestColumn();
+      columns[columnIndex].append(card);
+      trackedHeights[columnIndex] += card.getBoundingClientRect().height;
+    }
+
     formGroups.forEach((group) => group.remove());
-  }
+  };
 
   const emailForm = root.querySelector<HTMLFormElement>(
     "[data-role=email-form]",
@@ -392,4 +396,5 @@ export function mountSecuritySettings(
   fillEmailHint();
   renderTfa();
   renderRecovery();
+  layoutSecurityMasonry();
 }
