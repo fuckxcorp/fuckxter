@@ -1,4 +1,5 @@
-import { getLocale } from "../i18n";
+import { postShard as sharedPostShard } from "../../../shared/rich-text";
+import { getLocale, t } from "../i18n";
 import { postPath } from "../core/urls";
 import type { Post, PostMedia } from "../core/types";
 import { apiEndpoint } from "../core/http";
@@ -39,11 +40,11 @@ export function avatarGradient(handle: string): string {
 
 export function relativeTime(iso: string): string {
   const diffSeconds = Math.max(0, (Date.now() - Date.parse(iso)) / 1000);
-  if (diffSeconds < 60) return "刚刚";
-  if (diffSeconds < 3600) return `${Math.floor(diffSeconds / 60)}分钟前`;
-  if (diffSeconds < 86_400) return `${Math.floor(diffSeconds / 3600)}小时前`;
+  if (diffSeconds < 60) return t("刚刚");
+  if (diffSeconds < 3600) return t(`${Math.floor(diffSeconds / 60)}分钟前`);
+  if (diffSeconds < 86_400) return t(`${Math.floor(diffSeconds / 3600)}小时前`);
   if (diffSeconds < 86_400 * 7)
-    return `${Math.floor(diffSeconds / 86_400)}天前`;
+    return t(`${Math.floor(diffSeconds / 86_400)}天前`);
   return new Date(iso).toLocaleDateString(getLocale(), {
     month: "numeric",
     day: "numeric",
@@ -53,7 +54,7 @@ export function relativeTime(iso: string): string {
 export function fmtCount(n: number): string {
   if (n < 10_000) return String(n);
   const wan = n / 10_000;
-  return `${wan >= 10 ? Math.round(wan) : Math.round(wan * 10) / 10}万`;
+  return t(`${wan >= 10 ? Math.round(wan) : Math.round(wan * 10) / 10}万`);
 }
 
 export function collapseSubmenus(
@@ -193,12 +194,13 @@ export function actionButton(
   label: string,
   count: number,
 ): HTMLButtonElement {
+  const translated = t(label);
   const btn = el("button", "action");
   btn.type = "button";
   btn.dataset.action = action;
   btn.dataset.count = String(count);
-  btn.setAttribute("aria-label", label);
-  btn.title = label;
+  btn.setAttribute("aria-label", translated);
+  btn.title = translated;
   if (action === "repost") btn.setAttribute("aria-haspopup", "menu");
   btn.innerHTML = `${icon}<span class="action-count"></span>`;
   btn.querySelector(".action-count")!.textContent =
@@ -220,7 +222,7 @@ export function setFollowButtonState(
   following: boolean,
 ): void {
   button.dataset.following = String(following);
-  button.textContent = following ? "已关注" : "关注";
+  button.textContent = t(following ? "已关注" : "关注");
   button.classList.toggle("is-following", following);
 }
 
@@ -234,7 +236,7 @@ export function postMetaText(
       : new Date(post.createdAt).toLocaleString(getLocale());
   const views = post.stats.views ?? 0;
   return `@${post.author.handle} · ${stamp}${
-    views > 0 ? ` · ${fmtCount(views)} 次浏览` : ""
+    views > 0 ? ` · ${t(`${fmtCount(views)} 次浏览`)}` : ""
   }`;
 }
 
@@ -255,7 +257,9 @@ export function postHead(
 
   if (post.visibility && post.visibility !== "public") {
     const label = el("span", "post-visibility");
-    label.textContent = post.visibility === "private" ? "私密贴" : "仅互关可见";
+    label.textContent = t(
+      post.visibility === "private" ? "私密贴" : "仅互关可见",
+    );
     head.append(label);
   }
   if (showFollow) head.append(followButton(post));
@@ -414,19 +418,14 @@ export function authorAvatar(
 }
 
 export function postShard(id: string): string {
-  let hash = 2166136261;
-  for (let index = 0; index < id.length; index += 1) {
-    hash ^= id.charCodeAt(index);
-    hash = Math.imul(hash, 16777619);
-  }
-  return String(Math.abs(hash) % 8);
+  return sharedPostShard(id);
 }
 
 export function renderPostSource(post: Post, carousel = false): HTMLElement {
   const box = el("div", "post-source");
   const source = post.source;
   if (!source) {
-    box.textContent = "原帖已不可用。";
+    box.textContent = t("原帖已不可用。");
     return box;
   }
   const head = el("div", "post-source-head");
@@ -448,7 +447,7 @@ export function renderPostSource(post: Post, carousel = false): HTMLElement {
   if (source.media?.length) box.append(postMedia(source, carousel));
   const open = el("a", "inline-link post-source-open");
   open.href = postPath(source);
-  open.textContent = "查看原帖 ↗";
+  open.textContent = t("查看原帖 ↗");
   box.append(open);
   return box;
 }
@@ -524,7 +523,7 @@ export function renderPost(
 
 export function statusRow(message: string): HTMLElement {
   const row = el("div", "status");
-  row.textContent = message;
+  row.textContent = t(message);
   return row;
 }
 
@@ -539,7 +538,7 @@ export function showToast(message: string): void {
     toast.setAttribute("aria-live", "polite");
     document.body.append(toast);
   }
-  toast.textContent = message;
+  toast.textContent = t(message);
   toast.classList.add("is-visible");
   window.clearTimeout(toastTimer);
   toastTimer = window.setTimeout(() => {

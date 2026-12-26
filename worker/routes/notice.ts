@@ -14,10 +14,10 @@ export const noticeRoutes: RouteHandler = async ({
   parts,
   method,
 }) => {
-  if (parts[1] !== "notice" || parts.length !== 2) return null;
+  if (parts[1] !== "notifications") return null;
   const user = await requireUser(request, env);
 
-  if (method === "GET") {
+  if (parts.length === 2 && method === "GET") {
     const [page, unread] = await Promise.all([
       getNotifications(
         env,
@@ -30,7 +30,7 @@ export const noticeRoutes: RouteHandler = async ({
     return json({ ...page, unread }, request, env);
   }
 
-  if (method === "POST") {
+  if (parts.length === 3 && parts[2] === "read" && method === "POST") {
     const body = await readJson<{ id?: unknown }>(request);
     if (body.id !== undefined && typeof body.id !== "string") {
       throw new HttpError(400, "INVALID_NOTICE", "通知 ID 无效。");

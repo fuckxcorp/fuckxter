@@ -1,0 +1,32 @@
+---
+import "../../../styles/settings.css";
+import Settings from "../../../layouts/Settings.astro";
+import { languages, type Language } from "../../../lib/i18n/locales";
+
+type SettingsSection = "profile" | "security" | "storage" | "personalization";
+
+interface Props {
+  locale: Language;
+  section: SettingsSection;
+}
+
+const SECTIONS: SettingsSection[] = [
+  "personalization",
+  "profile",
+  "security",
+  "storage",
+];
+
+export function getStaticPaths() {
+  return languages.flatMap((language) =>
+    SECTIONS.map((section) => ({
+      params: { locale: language.code, section },
+      props: { locale: language.code, section },
+    })),
+  );
+}
+
+const { section } = Astro.props;
+---
+
+<Settings section={section} />

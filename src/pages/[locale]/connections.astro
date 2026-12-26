@@ -1,0 +1,44 @@
+---
+import "../../styles/user.css";
+
+import Header from "../../components/Header.astro";
+import Layout from "../../layouts/Layout.astro";
+export { getLocaleStaticPaths as getStaticPaths } from "../../lib/i18n/server";
+---
+
+<Layout title="用户关系">
+  <div class="app subpage" data-connections>
+    <Header />
+    <main class="connections-main">
+      <section class="connections-panel">
+        <header class="connections-head">
+          <h1 data-role="connections-title">用户关系</h1>
+          <p data-role="connections-summary">正在加载…</p>
+        </header>
+        <div
+          class="user-list connections-skeleton-list"
+          data-role="connections-list"
+          aria-busy="true"
+        >
+          {[0, 1, 2, 3].map(() => (
+            <div class="user-list-item connections-skeleton" aria-hidden="true">
+              <span class="connections-skeleton-avatar"></span>
+              <span class="connections-skeleton-copy">
+                <span></span>
+                <span></span>
+              </span>
+              <span class="connections-skeleton-detail">
+                <span></span>
+                <span></span>
+              </span>
+            </div>
+          ))}
+        </div>
+      </section>
+    </main>
+  </div>
+</Layout>
+
+<script>
+  import "../../lib/pages/connections";
+</script>

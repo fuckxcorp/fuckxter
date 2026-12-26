@@ -17,7 +17,9 @@ import {
   requireUser,
 } from "../accounts/security";
 import { clearAvatar, clearHeader } from "../accounts/users";
-import { uploadAvatar, uploadHeader } from "../posts/media";
+import { uploadAvatar, uploadHeader } from "../media/upload";
+import { countUnreadMessages } from "../messages/messages";
+import { getUnreadNotificationCount } from "../notifications/notifications";
 import { getSavedPosts } from "../posts/posts";
 import {
   deleteStorageConfig,
@@ -27,8 +29,17 @@ import {
 } from "../posts/storage";
 import { json, readJson } from "../shared/http";
 import { rateLimit } from "../shared/rate-limit";
-import { segment, withCookie } from "../shared/router";
+import { segment, stringFields, withCookie } from "../shared/router";
 import type { RouteHandler } from "../shared/router";
+
+const PROFILE_FIELDS = [
+  "name",
+  "bio",
+  "region",
+  "gender",
+  "birthday",
+  "handle",
+] as const;
 
 function storageConnection(body: Record<string, unknown>) {
   return {
@@ -58,10 +69,10 @@ export const meRoutes: RouteHandler = async ({
 }) => {
   if (parts[1] !== "me") return null;
   const user = await requireUser(request, env);
-  if (!["GET", "HEAD"].includes(method))
+  if (!["GET", "HEAD"].includes(method)) {
     await rateLimit(env, `security:${user.id}`, 30, 600);
+  }
 
-  /** 改完资料后重新读一遍用户，返回最新的账号信息。 */
   const currentAccount = async () =>
     json(
       {
@@ -71,10 +82,24 @@ export const meRoutes: RouteHandler = async ({
       env,
     );
 
+  if (parts.length === 3 && parts[2] === "unread" && method === "GET") {
+    const [notifications, messages] = await Promise.all([
+      getUnreadNotificationCount(env, user.id),
+      countUnreadMessages(env, user.id),
+    ]);
+    return json({ notifications, messages }, request, env);
+  }
+
   if (parts.length === 2 && method === "PATCH") {
-    const body = await readJson<Record<string, string>>(request);
+    const body = await readJson<Record<string, unknown>>(request);
     return json(
-      { account: await updateProfile(env, user.id, body) },
+      {
+        account: await updateProfile(
+          env,
+          user.id,
+          stringFields(body, PROFILE_FIELDS),
+        ),
+      },
       request,
       env,
     );
@@ -86,7 +111,6 @@ export const meRoutes: RouteHandler = async ({
     return withCookie(response, clearSessionCookie(request));
   }
 
-  // 私信权限单独一个接口：资料那套 PATCH 会把没传的字段当空值写回去
   if (parts[2] === "dm-policy" && parts.length === 3 && method === "PATCH") {
     const body = await readJson<{ policy?: unknown }>(request);
     await updateDmPolicy(env, user.id, body.policy);
@@ -129,7 +153,9 @@ export const meRoutes: RouteHandler = async ({
   ) {
     if (method === "PUT") {
       await uploadAvatar(request, env, user.id, user.handle);
-    } else await clearAvatar(env, user.id);
+    } else {
+      await clearAvatar(env, user);
+    }
     return currentAccount();
   }
 
@@ -140,7 +166,9 @@ export const meRoutes: RouteHandler = async ({
   ) {
     if (method === "PUT") {
       await uploadHeader(request, env, user.id, user.handle);
-    } else await clearHeader(env, user.handle);
+    } else {
+      await clearHeader(env, user);
+    }
     return currentAccount();
   }
 
@@ -194,7 +222,6 @@ export const meRoutes: RouteHandler = async ({
       );
     }
 
-    // options 和 test 是固定路径，必须排在 /me/storage/:id 前面
     if (parts.length === 4 && parts[3] === "options" && method === "GET") {
       return json(
         { options: await getStorageOptions(env, user.id) },

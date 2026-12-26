@@ -1,0 +1,40 @@
+---
+import "../../styles/notice.css";
+
+import Notice from "../../layouts/Notice.astro";
+export { getLocaleStaticPaths as getStaticPaths } from "../../lib/i18n/server";
+---
+
+<Notice title="通知" root="data-notice" showRefresh>
+  <p slot="subtitle" data-role="notice-summary">
+    正在加载…
+  </p>
+  <button
+    slot="actions"
+    type="button"
+    class="notice-read-all"
+    data-role="notice-read-all"
+    disabled
+  >
+    全部已读
+  </button>
+  <div class="notice-list" data-role="notice-list" aria-busy="true">
+    {[0, 1, 2].map(() => (
+      <article class="notice-skeleton" aria-hidden="true">
+        <span class="notice-skeleton-avatar"></span>
+        <span class="notice-skeleton-copy">
+          <span></span>
+          <span></span>
+          <span></span>
+        </span>
+      </article>
+    ))}
+  </div>
+  <button type="button" class="notice-more" data-role="notice-more" hidden>
+    加载更早
+  </button>
+</Notice>
+
+<script>
+  import "../../lib/pages/notice";
+</script>

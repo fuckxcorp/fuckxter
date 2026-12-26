@@ -1,13 +1,13 @@
-import { encodeCursor, decodeCursor } from "../shared/cursor";
+import { MAX_DM_CHARS } from "../../shared/rich-text";
 import { buildAvatarUrl } from "../accounts/avatar";
-import { HttpError } from "../shared/http";
-import type { Env } from "../shared/platform";
-import { randomID } from "../shared/crypto";
 import { usernameKey } from "../accounts/usernames";
 import { isBlockedBetween } from "../accounts/users";
+import { randomID } from "../shared/crypto";
+import { decodePairCursor, encodeCursor } from "../shared/cursor";
+import { HttpError } from "../shared/http";
 import { enqueueNotification } from "../shared/jobs";
+import type { Env } from "../shared/platform";
 
-const MAX_BODY_LENGTH = 1000;
 const THREAD_PAGE_SIZE = 50;
 const THREAD_LIST_LIMIT = 100;
 
@@ -77,7 +77,7 @@ async function findPerson(env: Env, handle: string) {
     throw new HttpError(400, "INVALID_HANDLE", "用户名无效。");
   }
   const person = await env.DB.prepare(
-    `SELECT ${PERSON_COLUMNS} FROM users o WHERE o.id = ?`,
+    `SELECT ${PERSON_COLUMNS} FROM users o WHERE o.handle_key = ? AND o.deleted_at IS NULL`,
   )
     .bind(normalized)
     .first<PersonRow>();
@@ -100,11 +100,6 @@ async function findThreadID(
   return row?.id ?? null;
 }
 
-/**
- * 能不能给这个人发私信？按对方的私信权限判断：
- * everyone 谁都可以、mutual 只有互关可以、nobody 谁都不行。
- * 顺带把「不行」的原因带上，前端可以直接显示。
- */
 export async function dmGate(
   env: Env,
   fromId: string,
@@ -121,7 +116,7 @@ export async function dmGate(
          SELECT 1 FROM follows f
          WHERE f.follower_id = u.id AND f.followee_id = ?
        ) AS target_follows
-     FROM users u WHERE u.id = ?`,
+     FROM users u WHERE u.id = ? AND u.deleted_at IS NULL`,
   )
     .bind(fromId, fromId, toId)
     .first<{
@@ -149,16 +144,11 @@ interface ThreadContextRow extends PersonRow {
   thread_id: string | null;
 }
 
-/**
- * 一次查询拿齐「对方资料 + 有没有拉黑 + 已有的会话 id」。
- * 这三件事以前是三次串行往返，而发消息每次都要问一遍。
- */
 async function loadThreadContext(env: Env, userId: string, handle: string) {
   const normalized = usernameKey(handle);
   if (!normalized) {
     throw new HttpError(400, "INVALID_HANDLE", "用户名无效。");
   }
-  const [low, high] = pairFor(userId, normalized);
   const row = await env.DB.prepare(
     `SELECT ${PERSON_COLUMNS},
        EXISTS(
@@ -168,12 +158,13 @@ async function loadThreadContext(env: Env, userId: string, handle: string) {
        ) AS blocked,
        (
          SELECT t.id FROM dm_threads t
-         WHERE t.user_low_id = ? AND t.user_high_id = ?
+         WHERE (t.user_low_id = ? AND t.user_high_id = o.id)
+            OR (t.user_low_id = o.id AND t.user_high_id = ?)
        ) AS thread_id
      FROM users o
-     WHERE o.id = ?`,
+     WHERE o.handle_key = ? AND o.deleted_at IS NULL`,
   )
-    .bind(userId, userId, low, high, normalized)
+    .bind(userId, userId, userId, userId, normalized)
     .first<ThreadContextRow>();
   if (!row) {
     throw new HttpError(404, "USER_NOT_FOUND", "用户不存在。");
@@ -233,12 +224,6 @@ export async function listConversations(env: Env, userId: string) {
   }));
 }
 
-/**
- * 私信页「快速发起会话」的人选：你关注的人。
- * mutual    = 对方也关注你（互关）
- * hasThread = 已经有会话了
- * canDm     = 按对方的私信权限，你现在能不能给他发
- */
 export async function listMessageSuggestions(
   env: Env,
   userId: string,
@@ -275,7 +260,7 @@ export async function listMessageSuggestions(
          WHERE (b.blocker_id = ? AND b.blocked_id = o.id)
             OR (b.blocker_id = o.id AND b.blocked_id = ?)
        )
-     ORDER BY mutual DESC, has_thread ASC, o.handle ASC
+     ORDER BY mutual DESC, has_thread ASC, o.handle_key ASC
      LIMIT ?`,
   )
     .bind(
@@ -305,8 +290,9 @@ export async function getConversation(
   before: string | null = null,
   after: string | null = null,
 ) {
-  if (before && after)
+  if (before && after) {
     throw new HttpError(400, "INVALID_CURSOR", "翻页参数无效。");
+  }
   const person = await findPerson(env, handle);
   if (person.id === userId) {
     throw new HttpError(400, "SELF_MESSAGE", "不能和自己私信。");
@@ -326,7 +312,6 @@ export async function getConversation(
     user: serializePerson(person),
     ...page,
     unread: messages.filter((message) => !message.mine && !message.read).length,
-    // 对方的私信权限：不行的时候前端把输入框锁掉并显示原因
     canSend: gate.allowed,
     dmPolicy: gate.policy,
     hint: gate.reason,
@@ -341,7 +326,7 @@ async function loadMessages(
   after: string | null,
 ) {
   const cursor = before || after;
-  const values = cursor ? decodeCursor(cursor) : null;
+  const values = cursor ? decodePairCursor(cursor) : null;
   const rows = await env.DB.prepare(
     `SELECT id, body, sender_id, created_at, read_at FROM dm_messages
     WHERE thread_id = ? ${values ? `AND (created_at, id) ${after ? ">" : "<"} (?, ?)` : ""}
@@ -352,8 +337,8 @@ async function loadMessages(
   const selected = (rows.results ?? []).slice(0, THREAD_PAGE_SIZE);
   const more = (rows.results?.length ?? 0) > THREAD_PAGE_SIZE;
   if (!after) selected.reverse();
-  const first = selected[0],
-    last = selected.at(-1);
+  const first = selected[0];
+  const last = selected.at(-1);
   return {
     messages: selected.map((row) => ({
       id: row.id,
@@ -372,7 +357,7 @@ async function loadMessages(
 
 export async function sendMessage(
   env: Env,
-  userId: string,
+  sender: { id: string; handle: string },
   handle: string,
   text: string,
   scheduleBackground: (promise: Promise<unknown>) => void,
@@ -381,11 +366,11 @@ export async function sendMessage(
   if (!body) {
     throw new HttpError(400, "EMPTY_MESSAGE", "私信内容不能为空。");
   }
-  if ([...body].length > MAX_BODY_LENGTH) {
+  if ([...body].length > MAX_DM_CHARS) {
     throw new HttpError(
       400,
       "MESSAGE_TOO_LONG",
-      `私信内容不能超过 ${MAX_BODY_LENGTH} 个字。`,
+      `私信内容不能超过 ${MAX_DM_CHARS} 个字。`,
     );
   }
 
@@ -393,14 +378,14 @@ export async function sendMessage(
     person,
     blocked,
     threadId: existingThreadId,
-  } = await loadThreadContext(env, userId, handle);
-  if (person.id === userId) {
+  } = await loadThreadContext(env, sender.id, handle);
+  if (person.id === sender.id) {
     throw new HttpError(400, "SELF_MESSAGE", "不能和自己私信。");
   }
   if (blocked) {
     throw new HttpError(403, "BLOCKED", "你们之间存在拉黑关系，无法私信。");
   }
-  const gate = await dmGate(env, userId, person.id);
+  const gate = await dmGate(env, sender.id, person.id);
   if (!gate.allowed) {
     throw new HttpError(
       403,
@@ -412,7 +397,7 @@ export async function sendMessage(
   const now = new Date().toISOString();
   let threadId = existingThreadId;
   if (!threadId) {
-    const [low, high] = pairFor(userId, person.id);
+    const [low, high] = pairFor(sender.id, person.id);
     const candidate = randomID();
     const created = await env.DB.prepare(
       `INSERT INTO dm_threads (id, user_low_id, user_high_id, created_at, last_message_at)
@@ -421,58 +406,66 @@ export async function sendMessage(
     )
       .bind(candidate, low, high, now, now)
       .run();
-    // 并发开聊时对方可能刚插进去，插入没生效就回读真实 id
     threadId =
       Number(created.meta?.changes ?? 0) > 0
         ? candidate
         : ((await findThreadID(env, low, high)) ?? candidate);
   }
 
-  // 插消息 + 更新会话时间，一次往返
   const messageId = randomID();
   await env.DB.batch([
     env.DB.prepare(
       `INSERT INTO dm_messages (id, thread_id, sender_id, body, created_at)
        VALUES (?, ?, ?, ?, ?)`,
-    ).bind(messageId, threadId, userId, body, now),
+    ).bind(messageId, threadId, sender.id, body, now),
     env.DB.prepare(
       "UPDATE dm_threads SET last_message_at = ? WHERE id = ?",
     ).bind(now, threadId),
   ]);
+
+  const realtime = env.DM_HUB
+    ? env.DM_HUB.get(env.DM_HUB.idFromName(person.id))
+        .fetch(
+          new Request("https://dm-hub/publish", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              type: "message",
+              from: sender.handle,
+              fromId: sender.id,
+            }),
+          }),
+        )
+        .then((response) => {
+          if (!response.ok) {
+            throw new Error(`Realtime publish ${response.status}`);
+          }
+        })
+        .catch((error: unknown) => {
+          console.error("Private message realtime publish failed", error);
+        })
+    : Promise.resolve();
+
   scheduleBackground(
     Promise.all([
       enqueueNotification(env, {
         recipientId: person.id,
-        actorId: userId,
+        actorId: sender.id,
         type: "system",
         eventKey: `message:${messageId}`,
         data: {
           title: "新私信",
           body: body.length > 80 ? `${body.slice(0, 80)}…` : body,
-          handle: userId,
+          handle: sender.handle,
         },
       }).catch((error: unknown) => {
         console.error("Private message notification enqueue failed", error);
       }),
-      env.DM_HUB.get(env.DM_HUB.idFromName(person.id))
-        .fetch(
-          new Request("https://dm-hub/publish", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ type: "message", from: userId }),
-          }),
-        )
-        .then((response) => {
-          if (!response.ok)
-            throw new Error(`Realtime publish ${response.status}`);
-        })
-        .catch((error: unknown) => {
-          console.error("Private message realtime publish failed", error);
-        }),
+      realtime,
     ]),
   );
 
-  const page = await loadMessages(env, threadId, userId, null, null);
+  const page = await loadMessages(env, threadId, sender.id, null, null);
   const messages = page.messages;
   return {
     user: serializePerson(person),

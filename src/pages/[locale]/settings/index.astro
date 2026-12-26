@@ -1,0 +1,8 @@
+---
+import "../../../styles/settings.css";
+
+import Settings from "../../../layouts/Settings.astro";
+export { getLocaleStaticPaths as getStaticPaths } from "../../../lib/i18n/server";
+---
+
+<Settings section="profile" />

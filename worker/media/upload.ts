@@ -1,0 +1,472 @@
+import { headerObjectKey } from "../accounts/avatar";
+import { clearProfileCache } from "../accounts/profile-cache";
+import {
+  presignS3Put,
+  presignS3Request,
+  signedS3Request,
+} from "../accounts/s3";
+import { storageFetch } from "../accounts/storage-fetch";
+import { getStorageConfig } from "../posts/storage";
+import { randomID, randomToken } from "../shared/crypto";
+import { HttpError } from "../shared/http";
+import type { Env, MediaRow } from "../shared/platform";
+
+export const MAX_IMAGE_BYTES = 30 * 1024 * 1024;
+const ALLOWED_MEDIA = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/gif",
+  "image/webp",
+  "image/avif",
+]);
+const MEDIA_EXTENSIONS: Record<string, string> = {
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "image/gif": "gif",
+  "image/webp": "webp",
+  "image/avif": "avif",
+};
+
+function startsWith(bytes: Uint8Array, value: string): boolean {
+  return value
+    .split("")
+    .every((char, index) => bytes[index] === char.charCodeAt(0));
+}
+
+export function detectImageType(bytes: Uint8Array): string | null {
+  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+    return "image/jpeg";
+  }
+  if (bytes[0] === 0x89 && startsWith(bytes.slice(1), "PNG\r\n\x1a\n")) {
+    return "image/png";
+  }
+  if (startsWith(bytes, "GIF87a") || startsWith(bytes, "GIF89a")) {
+    return "image/gif";
+  }
+  if (startsWith(bytes, "RIFF") && startsWith(bytes.slice(8), "WEBP")) {
+    return "image/webp";
+  }
+  if (
+    startsWith(bytes.slice(4), "ftyp") &&
+    new TextDecoder("ascii").decode(bytes.slice(8, 32)).includes("avif")
+  ) {
+    return "image/avif";
+  }
+  return null;
+}
+
+function safeFileName(value: string | null): string {
+  let decoded = value ?? "image";
+  try {
+    decoded = decodeURIComponent(decoded);
+  } catch {}
+  const cleaned = decoded
+    .replace(/[/\\\u0000-\u001f]/g, "")
+    .trim()
+    .slice(0, 120);
+  return cleaned || "image";
+}
+
+export async function sha256Hex(bytes: BufferSource): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return [...new Uint8Array(digest)]
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+function mediaJson(row: MediaRow) {
+  return {
+    id: row.id,
+    url: `/media/${encodeURIComponent(row.id)}`,
+    alt: row.original_name,
+    contentType: row.content_type,
+    byteSize: Number(row.byte_size),
+  };
+}
+
+async function readImage(request: Request): Promise<{
+  bytes: ArrayBuffer;
+  contentType: string;
+  originalName: string;
+}> {
+  const contentLength = Number(request.headers.get("Content-Length") ?? "0");
+  if (contentLength > MAX_IMAGE_BYTES) {
+    throw new HttpError(413, "MEDIA_TOO_LARGE", "图片不能超过 30 MB。");
+  }
+  const reader = request.body?.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  if (reader) {
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        size += value.byteLength;
+        if (size > MAX_IMAGE_BYTES) {
+          await reader.cancel();
+          throw new HttpError(413, "MEDIA_TOO_LARGE", "图片不能超过 30 MB。");
+        }
+        chunks.push(value);
+      }
+    } finally {
+      reader.releaseLock();
+    }
+  }
+  const buffer = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    buffer.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  const bytes = buffer.buffer;
+  const header = new Uint8Array(bytes.slice(0, 64));
+  const contentType = detectImageType(header);
+  if (!contentType || !ALLOWED_MEDIA.has(contentType)) {
+    throw new HttpError(
+      415,
+      "UNSUPPORTED_MEDIA",
+      "仅支持 JPEG、PNG、GIF、WebP 和 AVIF 图片。",
+    );
+  }
+  return {
+    bytes,
+    contentType,
+    originalName: safeFileName(request.headers.get("X-File-Name")),
+  };
+}
+
+export async function uploadMedia(request: Request, env: Env, userId: string) {
+  const { bytes, contentType, originalName } = await readImage(request);
+
+  const requestedConfigId =
+    request.headers.get("X-Storage-Config-Id")?.trim() || undefined;
+  const config = await getStorageConfig(env, userId, requestedConfigId);
+  if (!config && requestedConfigId && requestedConfigId !== "platform") {
+    throw new HttpError(404, "STORAGE_NOT_FOUND", "存储配置不存在。");
+  }
+
+  const extension = MEDIA_EXTENSIONS[contentType] ?? "bin";
+  const sha256 = await sha256Hex(bytes);
+  const cacheKey = `media/${sha256}`;
+  let objectKey: string;
+
+  if (config) {
+    objectKey = `fuckxter/media/${Date.now()}-${randomToken().slice(0, 8)}.${extension}`;
+    const upload = await presignS3Request(
+      config,
+      "PUT",
+      objectKey,
+      contentType,
+    );
+    const response = await storageFetch(upload.url, {
+      method: "PUT",
+      headers: upload.headers,
+      body: bytes,
+    });
+    if (!response.ok) {
+      let detail = "";
+      try {
+        detail = (await response.text()).trim().slice(0, 240);
+      } catch {}
+      throw new HttpError(
+        502,
+        "MEDIA_UPLOAD_FAILED",
+        `媒体上传失败（S3 ${response.status}）${detail ? `: ${detail}` : "。"}`,
+      );
+    }
+  } else {
+    objectKey = cacheKey;
+  }
+
+  await env.MEDIA_CACHE.put(cacheKey, bytes, {
+    httpMetadata: { contentType },
+  });
+
+  const id = randomID();
+  const now = new Date().toISOString();
+  await env.DB.prepare(
+    `INSERT INTO media_objects (
+       id, owner_id, storage_config_id, object_key, original_name, content_type,
+       sha256, byte_size, status, created_at, updated_at
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'ready', ?, ?)`,
+  )
+    .bind(
+      id,
+      userId,
+      config?.id ?? null,
+      objectKey,
+      originalName,
+      contentType,
+      sha256,
+      bytes.byteLength,
+      now,
+      now,
+    )
+    .run();
+
+  return mediaJson({
+    id,
+    owner_id: userId,
+    storage_config_id: config?.id ?? null,
+    object_key: objectKey,
+    original_name: originalName,
+    content_type: contentType,
+    sha256,
+    byte_size: bytes.byteLength,
+    status: "ready",
+    created_at: now,
+    updated_at: now,
+  });
+}
+
+export async function presignMediaUpload(
+  env: Env,
+  userId: string,
+  input: {
+    storageConfigId?: string;
+    fileName?: string;
+    contentType?: string;
+  },
+) {
+  const contentType = input.contentType?.trim().toLowerCase() ?? "";
+  const extension = MEDIA_EXTENSIONS[contentType];
+  if (!extension) {
+    throw new HttpError(
+      415,
+      "UNSUPPORTED_MEDIA",
+      "仅支持 JPEG、PNG、GIF、WebP 和 AVIF 图片。",
+    );
+  }
+  const config = await getStorageConfig(env, userId, input.storageConfigId);
+  if (!config) {
+    throw new HttpError(
+      400,
+      "DIRECT_UPLOAD_UNAVAILABLE",
+      "当前存储不支持浏览器直传，请改用 Worker 中转。",
+    );
+  }
+  const objectKey = `fuckxter/media/${Date.now()}-${randomToken().slice(0, 8)}.${extension}`;
+  const presigned = await presignS3Put(config, objectKey, contentType, 900);
+  await env.DB.prepare(
+    `INSERT INTO upload_tickets (object_key, owner_id, storage_config_id, original_name, content_type, expires_at)
+     VALUES (?, ?, ?, ?, ?, ?)`,
+  )
+    .bind(
+      objectKey,
+      userId,
+      config.id,
+      safeFileName(input.fileName ?? null),
+      contentType,
+      Date.now() + 900_000,
+    )
+    .run();
+  return {
+    objectKey,
+    originalName: safeFileName(input.fileName ?? null),
+    contentType,
+    storageConfigId: config.id ?? null,
+    ...presigned,
+  };
+}
+
+export async function finalizeMediaUpload(
+  env: Env,
+  userId: string,
+  input: {
+    objectKey?: string;
+    originalName?: string;
+    contentType?: string;
+    storageConfigId?: string | null;
+  },
+) {
+  const objectKey = input.objectKey?.trim() ?? "";
+  const existing = await env.DB.prepare(
+    `SELECT * FROM media_objects WHERE owner_id = ? AND storage_config_id = ? AND object_key = ? AND status = 'ready' LIMIT 1`,
+  )
+    .bind(userId, input.storageConfigId ?? "", objectKey)
+    .first<MediaRow>();
+  if (existing) return mediaJson(existing);
+  const ticket = await env.DB.prepare(
+    `SELECT * FROM upload_tickets WHERE object_key = ? AND owner_id = ? AND expires_at > ?`,
+  )
+    .bind(objectKey, userId, Date.now())
+    .first<{
+      storage_config_id: string;
+      original_name: string;
+      content_type: string;
+    }>();
+  if (!ticket || ticket.storage_config_id !== input.storageConfigId) {
+    throw new HttpError(400, "INVALID_MEDIA", "上传凭据已失效，请重新上传。");
+  }
+  const config = await getStorageConfig(env, userId, ticket.storage_config_id);
+  if (!config) {
+    throw new HttpError(400, "STORAGE_REQUIRED", "请先配置自定义存储。");
+  }
+  const { response: head } = await signedS3Request(config, "HEAD", objectKey);
+  const size = Number(head.headers.get("Content-Length"));
+  if (!head.ok || !Number.isSafeInteger(size) || size <= 0) {
+    throw new HttpError(
+      502,
+      "MEDIA_SIZE_UNAVAILABLE",
+      "无法获取已上传媒体的大小。",
+    );
+  }
+  if (size > MAX_IMAGE_BYTES) {
+    throw new HttpError(413, "MEDIA_TOO_LARGE", "图片不能超过 30 MB。");
+  }
+  const { response } = await signedS3Request(config, "GET", objectKey);
+  if (!response.ok) {
+    throw new HttpError(502, "MEDIA_UPLOAD_NOT_FOUND", "未找到已上传的媒体。");
+  }
+  const { bytes, contentType } = await readImage(
+    new Request("https://media.local/image", {
+      method: "POST",
+      headers: response.headers,
+      body: response.body,
+      duplex: "half",
+    } as RequestInit),
+  );
+  if (contentType !== ticket.content_type) {
+    throw new HttpError(
+      415,
+      "UNSUPPORTED_MEDIA",
+      "图片实际格式与上传声明不一致。",
+    );
+  }
+  const sha256 = await sha256Hex(bytes);
+  await env.MEDIA_CACHE.put(`media/${sha256}`, bytes, {
+    httpMetadata: { contentType },
+  });
+  const id = randomID();
+  const now = new Date().toISOString();
+  await env.DB.batch([
+    env.DB.prepare(
+      `INSERT INTO media_objects (id, owner_id, storage_config_id, object_key, original_name,
+      content_type, sha256, byte_size, status, created_at, updated_at)
+      SELECT ?, ?, ?, ?, ?, ?, ?, ?, 'ready', ?, ? WHERE EXISTS (
+        SELECT 1 FROM upload_tickets WHERE object_key = ? AND owner_id = ? AND expires_at > ?)`,
+    ).bind(
+      id,
+      userId,
+      config.id,
+      objectKey,
+      ticket.original_name,
+      contentType,
+      sha256,
+      bytes.byteLength,
+      now,
+      now,
+      objectKey,
+      userId,
+      Date.now(),
+    ),
+    env.DB.prepare(
+      "DELETE FROM upload_tickets WHERE object_key = ? AND owner_id = ?",
+    ).bind(objectKey, userId),
+  ]);
+  const row = await env.DB.prepare(
+    `SELECT * FROM media_objects WHERE owner_id = ? AND storage_config_id = ? AND object_key = ? AND status = 'ready' LIMIT 1`,
+  )
+    .bind(userId, config.id, objectKey)
+    .first<MediaRow>();
+  if (!row) {
+    throw new HttpError(400, "INVALID_MEDIA", "上传凭据已失效，请重新上传。");
+  }
+  return mediaJson(row);
+}
+
+export async function uploadAvatar(
+  request: Request,
+  env: Env,
+  userId: string,
+  handle: string,
+): Promise<string> {
+  const { bytes, contentType } = await readImage(request);
+  const objectKey = `avatars/${handle}.avif`;
+  const current = await env.DB.prepare(
+    "SELECT avatar_key FROM users WHERE id = ?",
+  )
+    .bind(userId)
+    .first<{ avatar_key: string | null }>();
+  await env.MEDIA_CACHE.put(objectKey, bytes, {
+    httpMetadata: { contentType },
+  });
+  await env.DB.batch([
+    env.DB.prepare(
+      `UPDATE users
+       SET avatar_key = ?, avatar_media_id = NULL, updated_at = ?
+       WHERE id = ?`,
+    ).bind(objectKey, new Date().toISOString(), userId),
+    env.DB.prepare(
+      "DELETE FROM media_references WHERE entity_type = 'avatar' AND entity_id = ?",
+    ).bind(userId),
+  ]);
+  if (current?.avatar_key && current.avatar_key !== objectKey) {
+    await env.MEDIA_CACHE.delete(current.avatar_key);
+  }
+  await clearProfileCache(env, handle);
+  return `/avatars/${encodeURIComponent(handle)}`;
+}
+
+export async function uploadHeader(
+  request: Request,
+  env: Env,
+  userId: string,
+  handle: string,
+): Promise<string> {
+  const { bytes, contentType } = await readImage(request);
+  const objectKey = headerObjectKey(handle);
+  await env.MEDIA_CACHE.put(objectKey, bytes, {
+    httpMetadata: { contentType },
+  });
+  await env.DB.prepare("UPDATE users SET updated_at = ? WHERE id = ?")
+    .bind(new Date().toISOString(), userId)
+    .run();
+  await clearProfileCache(env, handle);
+  return `/headers/${encodeURIComponent(handle)}`;
+}
+
+export async function moveAvatar(
+  env: Env,
+  userId: string,
+  nextHandle: string,
+): Promise<void> {
+  const user = await env.DB.prepare("SELECT avatar_key FROM users WHERE id = ?")
+    .bind(userId)
+    .first<{ avatar_key: string | null }>();
+  if (!user?.avatar_key) return;
+
+  const nextKey = `avatars/${nextHandle}.avif`;
+  if (user.avatar_key === nextKey) return;
+
+  const object = await env.MEDIA_CACHE.get(user.avatar_key);
+  if (!object) return;
+  await env.MEDIA_CACHE.put(nextKey, await object.arrayBuffer(), {
+    httpMetadata: {
+      contentType: object.httpMetadata?.contentType ?? "image/avif",
+    },
+  });
+  await env.DB.prepare("UPDATE users SET avatar_key = ? WHERE id = ?")
+    .bind(nextKey, userId)
+    .run();
+  await env.MEDIA_CACHE.delete(user.avatar_key);
+}
+
+export async function moveHeader(
+  env: Env,
+  currentHandle: string,
+  nextHandle: string,
+): Promise<void> {
+  const currentKey = headerObjectKey(currentHandle);
+  const nextKey = headerObjectKey(nextHandle);
+  if (currentKey === nextKey) return;
+
+  const object = await env.MEDIA_CACHE.get(currentKey);
+  if (!object) return;
+  await env.MEDIA_CACHE.put(nextKey, await object.arrayBuffer(), {
+    httpMetadata: {
+      contentType: object.httpMetadata?.contentType ?? "image/avif",
+    },
+  });
+  await env.MEDIA_CACHE.delete(currentKey);
+}

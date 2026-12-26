@@ -12,7 +12,30 @@ enabled = true
 [assets]
 directory = "./dist"
 binding = "ASSETS"
-run_worker_first = ["/", "/messages", "/messages/*", "/notice", "/post/*", "/user/*/followers", "/user/*/following"]
+run_worker_first = [
+  "/",
+  "/api/*",
+  "/login",
+  "/login/*",
+  "/notice",
+  "/notice/*",
+  "/messages",
+  "/messages/*",
+  "/post",
+  "/post/*",
+  "/user",
+  "/user/*",
+  "/connections",
+  "/connections/*",
+  "/saved",
+  "/saved/*",
+  "/history",
+  "/history/*",
+  "/edit",
+  "/edit/*",
+  "/settings",
+  "/settings/*"
+]
 
 [observability]
 enabled = true
@@ -23,6 +46,8 @@ remote = true
 
 [vars]
 FUCKXTER_ORIGINS = "https://api.fuckxter.site,https://fuckxter.site,https://www.fuckxter.site"
+FUCKXTER_API_ORIGIN = "https://api.fuckxter.site"
+MAIL_FROM = "FuckXter <noreply@867678.xyz>"
 
 [[routes]]
 pattern = "fuckxter.site"
@@ -72,6 +97,30 @@ namespace_id = "1002"
 
   [ratelimits.simple]
   limit = 30
+  period = 60
+
+[[ratelimits]]
+name = "WRITE_LIMITER"
+namespace_id = "1003"
+
+  [ratelimits.simple]
+  limit = 120
+  period = 60
+
+[[ratelimits]]
+name = "VIEW_LIMITER"
+namespace_id = "1004"
+
+  [ratelimits.simple]
+  limit = 180
+  period = 60
+
+[[ratelimits]]
+name = "UPLOAD_LIMITER"
+namespace_id = "1005"
+
+  [ratelimits.simple]
+  limit = 60
   period = 60
 
 [[queues.producers]]

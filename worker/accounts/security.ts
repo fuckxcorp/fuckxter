@@ -1,3 +1,4 @@
+import type { Account, DmPolicy } from "../../shared/contracts";
 import { randomID, randomToken, sha256 } from "../shared/crypto";
 import { HttpError } from "../shared/http";
 import type { Env, SessionUserRow, UserRow } from "../shared/platform";
@@ -24,8 +25,6 @@ function sessionCookie(
 ): string {
   const isSecure = new URL(request.url).protocol === "https:";
   const secure = isSecure ? "; Secure" : "";
-  // 网站和 API 是同站（fuckxter.site / api.fuckxter.site），Lax 就能带上 Cookie，
-  // 第三方站点发起的写请求则带不上。
   return `${SESSION_COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secure}`;
 }
 
@@ -65,12 +64,10 @@ export async function getOptionalUser(
   const token = parseCookies(request.headers.get("Cookie")).get(SESSION_COOKIE);
   if (!token) return null;
   return env.DB.prepare(
-    `SELECT u.*, s.id AS session_id,
-       (SELECT COUNT(*) FROM recovery_codes rc
-        WHERE rc.user_id = u.id AND rc.used_at IS NULL) AS recovery_code_count
+    `SELECT u.*, s.id AS session_id
      FROM sessions s
      JOIN users u ON u.id = s.user_id
-     WHERE s.token_hash = ? AND s.expires_at > ?`,
+     WHERE s.token_hash = ? AND s.expires_at > ? AND u.deleted_at IS NULL`,
   )
     .bind(await sha256(token), Date.now())
     .first<SessionUserRow>();
@@ -88,9 +85,20 @@ export async function requireUser(
 export async function accountFromRow(
   env: Env,
   row: UserRow & { recovery_code_count?: number },
-) {
-  const header = await headerExists(env, row.handle);
+): Promise<Account> {
+  const [header, recoveryCount] = await Promise.all([
+    headerExists(env, row.handle),
+    row.recovery_code_count !== undefined
+      ? Promise.resolve(Number(row.recovery_code_count))
+      : env.DB.prepare(
+          "SELECT COUNT(*) AS count FROM recovery_codes WHERE user_id = ? AND used_at IS NULL",
+        )
+          .bind(row.id)
+          .first<{ count: number }>()
+          .then((result) => Number(result?.count ?? 0)),
+  ]);
   return {
+    id: row.id,
     profile: {
       name: row.name,
       handle: row.handle,
@@ -112,8 +120,8 @@ export async function accountFromRow(
       exists: Boolean(header),
     }),
     twoFactorEnabled: Boolean(row.two_factor_enabled),
-    recoveryCodeCount: Number(row.recovery_code_count ?? 0),
-    dmPolicy: row.dm_policy ?? "everyone",
+    recoveryCodeCount: recoveryCount,
+    dmPolicy: (row.dm_policy ?? "everyone") as DmPolicy,
     createdAt: row.created_at,
   };
 }

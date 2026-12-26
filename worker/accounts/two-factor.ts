@@ -6,17 +6,6 @@ import {
   type Bytes,
 } from "../shared/crypto";
 import type { Env } from "../shared/platform";
-import { HttpError } from "../shared/http";
-
-async function credentialID(env: Env, userId: string): Promise<string> {
-  const user = await env.DB.prepare(
-    "SELECT credential_id FROM users WHERE id = ?",
-  )
-    .bind(userId)
-    .first<{ credential_id: string }>();
-  if (!user) throw new HttpError(401, "UNAUTHORIZED", "请先登录。");
-  return user.credential_id;
-}
 
 const BASE32_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 const TOTP_PERIOD_SECONDS = 30;
@@ -51,7 +40,7 @@ function base32Decode(value: string): Bytes {
     const index = BASE32_ALPHABET.indexOf(char);
     if (index === -1) continue;
     buffer = (buffer << 5) | index;
-    bits += 5;
+    bits += 8;
     if (bits >= 8) {
       output.push((buffer >>> (bits - 8)) & 255);
       bits -= 8;
@@ -98,12 +87,10 @@ export async function verifyTotp(
   return false;
 }
 
-/** 去掉分隔符并转大写，得到恢复码的规范形式。 */
 export function normalizeRecoveryCode(code: string): string {
   return code.toUpperCase().replace(/[^A-Z0-9]/g, "");
 }
 
-/** 用拒绝采样生成恢复码，避免取模偏差。 */
 export function randomRecoveryCode(): string {
   const limit = 256 - (256 % RECOVERY_ALPHABET.length);
   const chars: string[] = [];
@@ -117,10 +104,7 @@ export function randomRecoveryCode(): string {
   return `${chars.slice(0, 4).join("")}-${chars.slice(4).join("")}`;
 }
 
-/**
- * 恢复码的存储哈希：HMAC(派生密钥, 用户 id + 规范化后的码)。
- * 绑定用户后，同一个码属于不同用户会得到不同哈希，跨用户碰撞不再有意义。
- */
+/** 恢复码存储哈希：绑定不可变 userId，跨用户与改用户名均安全有效。 */
 export async function recoveryCodeHash(
   env: Env,
   userId: string,
@@ -129,11 +113,10 @@ export async function recoveryCodeHash(
   return hmacSha256(
     env,
     KEY_PURPOSE_RECOVERY_CODE,
-    `${await credentialID(env, userId)}:${normalizeRecoveryCode(code)}`,
+    `${userId}:${normalizeRecoveryCode(code)}`,
   );
 }
 
-/** 校验时把所有候选主密钥的哈希都算出来，换过主密钥的老恢复码也还算数。 */
 export async function recoveryCodeHashes(
   env: Env,
   userId: string,
@@ -142,13 +125,10 @@ export async function recoveryCodeHashes(
   return hmacSha256All(
     env,
     KEY_PURPOSE_RECOVERY_CODE,
-    `${await credentialID(env, userId)}:${normalizeRecoveryCode(code)}`,
+    `${userId}:${normalizeRecoveryCode(code)}`,
   );
 }
 
-/**
- * 校验并消费一个恢复码：命中就标记 used_at，同一个码只能用一次。
- */
 export async function consumeRecoveryCode(
   env: Env,
   userId: string,

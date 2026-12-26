@@ -9,6 +9,7 @@ const HKDF_SALT = encoder.encode("fuckxter.hkdf.v1");
 
 /** 密钥用途：不同用途派生不同子密钥，互不通用。 */
 export const KEY_PURPOSE_RECOVERY_CODE = "recovery-code";
+export const KEY_PURPOSE_EMAIL_CODE = "email-code";
 const KEY_PURPOSE_SECRET = "secret";
 
 /**

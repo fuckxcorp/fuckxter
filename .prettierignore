@@ -1,0 +1,4 @@
+dist/
+.astro/
+pnpm-lock.yaml
+worker/worker-configuration.d.ts

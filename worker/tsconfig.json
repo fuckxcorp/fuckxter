@@ -1,9 +1,9 @@
 {
-  "extends": "astro/tsconfigs/strict",
+  "extends": "../tsconfig.json",
   "compilerOptions": {
     "lib": ["ESNext"],
     "types": []
   },
-  "include": ["./**/*.ts"],
+  "include": ["./**/*.ts", "../shared/**/*.ts"],
   "exclude": ["./**/*.test.ts", "./testing/**"]
 }

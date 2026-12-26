@@ -1,0 +1,54 @@
+---
+import "../../styles/notice.css";
+import "../../styles/home.css";
+import Notice from "../../layouts/Notice.astro";
+export { getLocaleStaticPaths as getStaticPaths } from "../../lib/i18n/server";
+---
+
+<Notice
+  title="历史浏览"
+  root="data-history"
+  subtitle="最近打开的帖子 · 仅保存在此浏览器，最多 200 条"
+>
+  <button slot="actions" type="button" class="ghost-btn" data-clear-history>
+    清空历史
+  </button>
+  <div class="feed-columns is-single history-feed">
+    <div class="feed-col history-list" data-history-list></div>
+  </div>
+</Notice>
+
+<style>
+  .history-feed {
+    padding: 0;
+  }
+  .history-feed :global(.feed-col) {
+    max-width: none;
+  }
+  .history-list :global(.post) {
+    cursor: pointer;
+  }
+  .history-list :global(.history-foot) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-top: 1rem;
+    padding-top: 0.75rem;
+    border-top: 1px solid var(--color-border-soft);
+    color: var(--color-text-muted);
+    font-size: 0.78rem;
+  }
+  .history-list :global(.history-open) {
+    color: inherit;
+    text-decoration: none;
+  }
+  .history-list :global(.history-open:hover) {
+    color: var(--color-text-strong);
+  }
+</style>
+
+<script>
+  import "../../lib/pages/history";
+</script>

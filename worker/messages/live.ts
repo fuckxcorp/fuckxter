@@ -1,6 +1,7 @@
 interface MessageSignal {
   type: "message";
   from: string;
+  fromId?: string;
 }
 
 export class DirectMessageHub {

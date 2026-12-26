@@ -2,11 +2,12 @@ import {
   confirmTranslated,
   getLanguage,
   setLanguage,
+  t,
   type Language,
 } from "../i18n";
 import { navigate } from "astro:transitions/client";
 import { getAccount, signOut, type Account } from "./auth";
-import { getUnreadMessageCount, getUnreadNotificationCount } from "./api";
+import { getUnreadCounts } from "../api";
 import {
   avatarGradient,
   collapseSubmenus,
@@ -94,7 +95,6 @@ export function mountAccountControls(
   };
   let account: Account | null = getAccount();
   let unreadRequestId = 0;
-  let messageRequestId = 0;
   let unreadNotices = 0;
   let unreadMessages = 0;
 
@@ -112,18 +112,8 @@ export function mountAccountControls(
     noticeMenuItem.classList.toggle("has-unread", hasUnread);
     noticeMenuItem.setAttribute(
       "aria-label",
-      hasUnread ? `通知，${unread} 条未读` : "通知",
+      t(hasUnread ? `通知，${unread} 条未读` : "通知"),
     );
-  };
-
-  const refreshUnreadNotifications = async (owner: string) => {
-    const requestId = ++unreadRequestId;
-    try {
-      const unread = await getUnreadNotificationCount();
-      if (requestId !== unreadRequestId) return;
-      if (!account || account.profile.handle !== owner) return;
-      setUnreadNotifications(unread);
-    } catch {}
   };
 
   const setUnreadMessages = (count: number) => {
@@ -136,17 +126,18 @@ export function mountAccountControls(
     messageMenuItem.classList.toggle("has-unread", hasUnread);
     messageMenuItem.setAttribute(
       "aria-label",
-      hasUnread ? `私信，${unread} 条未读` : "私信",
+      t(hasUnread ? `私信，${unread} 条未读` : "私信"),
     );
   };
 
-  const refreshUnreadMessages = async (owner: string) => {
-    const requestId = ++messageRequestId;
+  const refreshUnread = async (owner: string) => {
+    const requestId = ++unreadRequestId;
     try {
-      const unread = await getUnreadMessageCount();
-      if (requestId !== messageRequestId) return;
+      const counts = await getUnreadCounts();
+      if (requestId !== unreadRequestId) return;
       if (!account || account.profile.handle !== owner) return;
-      setUnreadMessages(unread);
+      setUnreadNotifications(counts.notifications);
+      setUnreadMessages(counts.messages);
     } catch {}
   };
 
@@ -177,11 +168,10 @@ export function mountAccountControls(
       authItems.hidden = true;
       userItems.hidden = false;
       signoutItems.hidden = false;
-      accountBtn.setAttribute("aria-label", "账号菜单");
-      accountBtn.title = "账号菜单";
+      accountBtn.setAttribute("aria-label", t("账号菜单"));
+      accountBtn.title = t("账号菜单");
     } else {
       unreadRequestId += 1;
-      messageRequestId += 1;
       setUnreadNotifications(0);
       setUnreadMessages(0);
       accountAvatar.hidden = true;
@@ -189,8 +179,8 @@ export function mountAccountControls(
       authItems.hidden = false;
       userItems.hidden = true;
       signoutItems.hidden = true;
-      accountBtn.setAttribute("aria-label", "登录或注册");
-      accountBtn.title = "登录或注册";
+      accountBtn.setAttribute("aria-label", t("登录或注册"));
+      accountBtn.title = t("登录或注册");
     }
     options.onAccountChange();
     syncLanguageMenu();
@@ -251,8 +241,7 @@ export function mountAccountControls(
     if (!isPanelOpen(accountMenu)) {
       renderAccountUI();
       if (account) {
-        void refreshUnreadNotifications(account.profile.handle);
-        void refreshUnreadMessages(account.profile.handle);
+        void refreshUnread(account.profile.handle);
       }
       showPanel(accountMenu);
       motion.setOpen(true);

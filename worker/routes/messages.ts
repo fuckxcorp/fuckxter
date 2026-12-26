@@ -21,7 +21,7 @@ export const messageRoutes: RouteHandler = async ({
   method,
   context,
 }) => {
-  if (parts[1] !== "messages") return null;
+  if (parts[1] !== "dm") return null;
   const user = await requireUser(request, env);
 
   if (parts.length === 3 && parts[2] === "live" && method === "GET") {
@@ -32,7 +32,9 @@ export const messageRoutes: RouteHandler = async ({
     return hub.fetch(new Request("https://dm-hub/connect", request));
   }
 
-  if (parts.length === 2 && method === "GET") {
+  if (parts[2] !== "threads") return null;
+
+  if (parts.length === 3 && method === "GET") {
     const [threads, unread, suggestions] = await Promise.all([
       listConversations(env, user.id),
       countUnreadMessages(env, user.id),
@@ -41,8 +43,8 @@ export const messageRoutes: RouteHandler = async ({
     return json({ threads, unread, suggestions }, request, env);
   }
 
-  if (parts.length === 3) {
-    const handle = segment(parts, 2);
+  if (parts.length === 4) {
+    const handle = segment(parts, 3);
     if (method === "GET") {
       const conversation = await getConversation(
         env,
@@ -62,9 +64,9 @@ export const messageRoutes: RouteHandler = async ({
       if (typeof body.text !== "string") {
         throw new HttpError(400, "INVALID_MESSAGE", "私信内容无效。");
       }
-      await limitAction(env, request, user, "message", handle);
+      await limitAction(env, request, user, "message");
       return json(
-        await sendMessage(env, user.id, handle, body.text, (promise) =>
+        await sendMessage(env, user, handle, body.text, (promise) =>
           context.waitUntil(promise),
         ),
         request,
@@ -74,9 +76,9 @@ export const messageRoutes: RouteHandler = async ({
     }
   }
 
-  if (parts.length === 4 && parts[3] === "read" && method === "POST") {
+  if (parts.length === 5 && parts[4] === "read" && method === "POST") {
     await limitAction(env, request, user, "interact");
-    await markConversationRead(env, user.id, segment(parts, 2));
+    await markConversationRead(env, user.id, segment(parts, 3));
     return json(
       { unread: await countUnreadMessages(env, user.id) },
       request,
@@ -84,11 +86,11 @@ export const messageRoutes: RouteHandler = async ({
     );
   }
 
-  if (parts.length === 4 && method === "DELETE") {
+  if (parts.length === 5 && method === "DELETE") {
     await limitAction(env, request, user, "interact");
-    const handle = segment(parts, 2);
+    const handle = segment(parts, 3);
     return json(
-      await recallMessage(env, user.id, handle, segment(parts, 3)),
+      await recallMessage(env, user.id, handle, segment(parts, 4)),
       request,
       env,
     );

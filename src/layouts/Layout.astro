@@ -5,19 +5,23 @@ import "../styles/festivals.css";
 import ThemeScript from "../components/Theme.astro";
 import { ClientRouter } from "astro:transitions";
 import fontsExtendedUrl from "../styles/fonts-extended.css?url";
-import { languages } from "../lib/i18n";
-
-const languageCodes = languages.map((item) => item.code);
+import {
+  DEFAULT_LANGUAGE,
+  isLanguage,
+  type Language,
+} from "../lib/i18n/locales";
 
 interface Props {
   title?: string;
 }
 
+const rawLocale = Astro.params.locale;
+const locale: Language = isLanguage(rawLocale) ? rawLocale : DEFAULT_LANGUAGE;
 const { title = "FuckXter" } = Astro.props;
 const documentTitle = title === "FuckXter" ? title : `${title} | FuckXter`;
 ---
 
-<html lang="zh-CN" data-theme="light" transition:animate="none">
+<html lang={locale} data-theme="light" transition:animate="none">
   <head>
     <meta charset="utf-8" />
     <meta
@@ -30,64 +34,6 @@ const documentTitle = title === "FuckXter" ? title : `${title} | FuckXter`;
     <link rel="icon" type="image/avif" href="/fuckxter_logo.avif?v=rounded" />
     <meta name="generator" content={Astro.generator} />
     <title>{documentTitle}</title>
-    <script is:inline define:vars={{ languageCodes }}>
-      // 页面源码是简体中文。选了别的语言的人，在翻译就绪前先不显示正文，
-      // 免得先闪一屏中文；最多等 800 毫秒，翻译加载失败也照常显示。
-      (() => {
-        try {
-          let language = localStorage.getItem("fk-language");
-          if (!language || !languageCodes.includes(language)) {
-            language = null;
-            const preferences =
-              navigator.languages.length > 0
-                ? navigator.languages
-                : [navigator.language];
-            for (const preference of preferences) {
-              const normalized = preference
-                .trim()
-                .replace(/_/g, "-")
-                .toLowerCase();
-              if (!normalized) continue;
-              const exact = languageCodes.find(
-                (code) => code.toLowerCase() === normalized,
-              );
-              if (exact) {
-                language = exact;
-                break;
-              }
-              const [base, ...parts] = normalized.split("-");
-              if (base === "zh") {
-                language =
-                  parts.includes("hant") ||
-                  parts.includes("tw") ||
-                  parts.includes("hk") ||
-                  parts.includes("mo")
-                    ? "zh-Hant"
-                    : "zh-CN";
-                break;
-              }
-              if (base === "vi") {
-                language = "vi-Hani";
-                break;
-              }
-              const matched = languageCodes.find(
-                (code) => code.toLowerCase().split("-")[0] === base,
-              );
-              if (matched) {
-                language = matched;
-                break;
-              }
-            }
-          }
-          language ||= "en";
-          if (language === "zh-CN") return;
-          const root = document.documentElement;
-          root.lang = language;
-          root.classList.add("i18n-pending");
-          setTimeout(() => root.classList.remove("i18n-pending"), 800);
-        } catch {}
-      })();
-    </script>
     <link
       rel="stylesheet"
       href={fontsExtendedUrl}

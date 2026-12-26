@@ -9,6 +9,7 @@ export async function getCachedProfile<T>(
   env: Env,
   handle: string,
 ): Promise<T | null> {
+  if (!env.KV) return null;
   const value = await env.KV.get(key(handle));
   if (!value) return null;
   try {
@@ -19,16 +20,21 @@ export async function getCachedProfile<T>(
   }
 }
 
-export function cacheProfile(
+export async function cacheProfile(
   env: Env,
   handle: string,
   profile: unknown,
 ): Promise<void> {
-  return env.KV.put(key(handle), JSON.stringify(profile), {
+  if (!env.KV) return;
+  await env.KV.put(key(handle), JSON.stringify(profile), {
     expirationTtl: TTL,
   });
 }
 
-export function clearProfileCache(env: Env, ...handles: string[]) {
-  return Promise.all(handles.map((handle) => env.KV.delete(key(handle))));
+export async function clearProfileCache(
+  env: Env,
+  ...handles: string[]
+): Promise<void> {
+  if (!env.KV) return;
+  await Promise.all(handles.map((handle) => env.KV.delete(key(handle))));
 }

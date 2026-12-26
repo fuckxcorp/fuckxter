@@ -10,19 +10,13 @@ import {
   presignMediaUpload,
   readMedia,
   uploadMedia,
-} from "../posts/media";
+} from "../media";
 import { corsHeaders, json, readJson } from "../shared/http";
 import type { Env } from "../shared/platform";
-import { rateLimit } from "../shared/rate-limit";
+import { limitUpload } from "../shared/rate-limit";
 import { segment, stringFields } from "../shared/router";
 import type { RouteHandler } from "../shared/router";
 
-/**
- * public：匿名也能看的图。浏览器存一小时，边缘只存五分钟，
- * 这样帖子改成私密或删除后，最多五分钟就不会再发给新访客。
- * private：只进这个人自己的浏览器缓存，每次都回源校验权限。
- * profile：头像和头图，地址里带了资料更新时间。
- */
 type ImageCache = "public" | "private" | "profile";
 
 interface Image {
@@ -116,7 +110,7 @@ export const mediaRoutes: RouteHandler = async ({
   if (parts[1] === "media") {
     if (parts.length === 3 && parts[2] === "uploads" && method === "POST") {
       const user = await requireUser(request, env);
-      await rateLimit(env, `upload:${user.id}`, 100, 3600);
+      await limitUpload(env, request, user);
       const body = await readJson<Record<string, unknown>>(request);
       return json(
         {
@@ -151,7 +145,7 @@ export const mediaRoutes: RouteHandler = async ({
 
     if (parts.length === 2 && method === "POST") {
       const user = await requireUser(request, env);
-      await rateLimit(env, `upload:${user.id}`, 100, 3600);
+      await limitUpload(env, request, user);
       return json(
         { media: await uploadMedia(request, env, user.id) },
         request,
@@ -171,7 +165,6 @@ export const mediaRoutes: RouteHandler = async ({
         viewer?.id ?? null,
       );
       const cache: ImageCache = isPublic ? "public" : "private";
-      // 浏览器手里的版本还是最新的：权限已经验过，不用再去读 R2 / S3
       const expected = expectedMediaEtag(env, row, width, preview);
       if (expected && etagMatches(request, expected)) {
         return notModified(request, env, expected, cache);

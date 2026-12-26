@@ -1,6 +1,25 @@
-import { cleanSecurityState } from "./shared/rate-limit";
+import {
+  DEFAULT_LANGUAGE,
+  isLanguage,
+  resolveRequestLanguage,
+  type Language,
+} from "../shared/locales";
 import { purgeDeletedAccounts } from "./accounts/accounts";
+import { handleQueue } from "./jobs";
+import { DirectMessageHub } from "./messages/live";
+import { withConnectionsPageHtml } from "./pages/connections-page";
+import { withMessagesPageHtml } from "./pages/messages-page";
+import { withPostPageHtml } from "./pages/post-page";
+import { withUserPageHtml } from "./pages/user-page";
 import { pruneSearchIndex } from "./posts/posts";
+import { authRoutes } from "./routes/auth";
+import { feedRoutes } from "./routes/feed";
+import { meRoutes } from "./routes/me";
+import { mediaRoutes } from "./routes/media";
+import { messageRoutes } from "./routes/messages";
+import { noticeRoutes } from "./routes/notice";
+import { postRoutes } from "./routes/posts";
+import { userRoutes } from "./routes/users";
 import {
   assertTrustedOrigin,
   corsHeaders,
@@ -8,24 +27,11 @@ import {
   HttpError,
   json,
 } from "./shared/http";
-import { handleQueue } from "./jobs";
 import type { Job } from "./shared/jobs";
 import type { Env } from "./shared/platform";
+import { cleanSecurityState } from "./shared/rate-limit";
 import { routeSegments } from "./shared/router";
 import type { RouteHandler } from "./shared/router";
-import { withPostPageHtml } from "./posts/post-page";
-import { withConnectionsPageHtml } from "./accounts/connections-page";
-import { withUserPageHtml } from "./accounts/user-page";
-import { withMessagesPageHtml } from "./messages/messages-page";
-import { DirectMessageHub } from "./messages/live";
-import { authRoutes } from "./routes/auth";
-import { feedRoutes } from "./routes/feed";
-import { mediaRoutes } from "./routes/media";
-import { meRoutes } from "./routes/me";
-import { messageRoutes } from "./routes/messages";
-import { noticeRoutes } from "./routes/notice";
-import { postRoutes } from "./routes/posts";
-import { userRoutes } from "./routes/users";
 
 export { DirectMessageHub };
 
@@ -34,6 +40,7 @@ const USER_ASSET_PATH = /^\/user\/([^/]+)\/?$/i;
 const MESSAGE_ASSET_PATH = /^\/messages\/([^/]+)\/?$/i;
 const CONNECTIONS_ASSET_PATH = /^\/user\/([^/]+)\/(followers|following)\/?$/i;
 const PRETTY_ASSET_PATHS = new Set([
+  "/",
   "/connections",
   "/login",
   "/notice",
@@ -47,33 +54,39 @@ const PRETTY_ASSET_PATHS = new Set([
   "/settings/storage",
 ]);
 
+function normalizePagePath(pathname: string): string {
+  return pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
+}
+
 function assetPagePath(pathname: string): string | null {
-  if (POST_ASSET_PATH.test(pathname) || pathname === "/post") return "/post/";
-  if (MESSAGE_ASSET_PATH.test(pathname) || pathname === "/messages")
+  const normalized = normalizePagePath(pathname);
+  if (normalized === "/") return "/";
+  if (POST_ASSET_PATH.test(pathname) || normalized === "/post") return "/post/";
+  if (MESSAGE_ASSET_PATH.test(pathname) || normalized === "/messages") {
     return "/messages/";
+  }
   if (CONNECTIONS_ASSET_PATH.test(pathname)) return "/connections/";
-  if (USER_ASSET_PATH.test(pathname) || pathname === "/user") return "/user/";
-  if (PRETTY_ASSET_PATHS.has(pathname)) return `${pathname}/`;
+  if (USER_ASSET_PATH.test(pathname) || normalized === "/user") return "/user/";
+  if (PRETTY_ASSET_PATHS.has(normalized)) return `${normalized}/`;
   return null;
 }
 
-/**
- * 只有 Astro 构建产物能长期缓存：文件名里带内容哈希，改了就是新 URL。
- * public/ 下的文件（logo、默认头像）名字固定，换图后必须能及时刷出来。
- */
+function localizedAssetPath(locale: Language, assetPath: string): string {
+  return assetPath === "/" ? `/${locale}/` : `/${locale}${assetPath}`;
+}
+
 function isHashedAsset(pathname: string): boolean {
   return pathname.startsWith("/_astro/");
 }
 
-/**
- * 页面里有内联脚本和内联样式，上传还会直连用户自己的 S3，
- * 所以这里不限制 script-src / connect-src，只收紧不会误伤功能的几项：
- * 不许被别的站点嵌进 iframe、不许改 base、不许插件、表单只能提交回本站。
- */
 const HTML_CSP =
   "frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'";
 
-function setHtmlHeaders(headers: Headers, secure: boolean): void {
+function setHtmlHeaders(
+  headers: Headers,
+  secure: boolean,
+  locale?: Language,
+): void {
   headers.set("Cache-Control", "no-store, max-age=0");
   headers.set("CDN-Cache-Control", "no-store");
   headers.set("Cloudflare-CDN-Cache-Control", "no-store");
@@ -81,6 +94,10 @@ function setHtmlHeaders(headers: Headers, secure: boolean): void {
   headers.set("X-Frame-Options", "DENY");
   headers.set("X-Content-Type-Options", "nosniff");
   headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+  if (locale) {
+    headers.set("X-Fuckxter-Locale", locale);
+    headers.set("Vary", "Cookie, Accept-Language");
+  }
   if (secure) {
     headers.set("Strict-Transport-Security", "max-age=31536000");
   }
@@ -90,10 +107,11 @@ function cacheableAssetResponse(
   response: Response,
   immutable: boolean,
   secure: boolean,
+  locale?: Language,
 ): Response {
   const headers = new Headers(response.headers);
   if ((headers.get("Content-Type") ?? "").includes("text/html")) {
-    setHtmlHeaders(headers, secure);
+    setHtmlHeaders(headers, secure, locale);
   } else if (immutable) {
     headers.set(
       "Cache-Control",
@@ -101,7 +119,6 @@ function cacheableAssetResponse(
     );
     headers.set("CDN-Cache-Control", "public, max-age=31536000, immutable");
   } else {
-    // 名字固定的静态文件：短 TTL + 必须重新校验，换图后一分钟内生效
     headers.set("Cache-Control", "public, max-age=60, must-revalidate");
     headers.set("CDN-Cache-Control", "public, max-age=60, must-revalidate");
   }
@@ -112,6 +129,29 @@ function cacheableAssetResponse(
   });
 }
 
+async function fetchRawAsset(
+  request: Request,
+  env: Env,
+  assetUrl: URL,
+): Promise<Response> {
+  const devOrigin = env.FUCKXTER_DEV_ASSET_ORIGIN;
+  const target = devOrigin
+    ? new URL(`${assetUrl.pathname}${assetUrl.search}`, devOrigin)
+    : assetUrl;
+  const fetchSource = () => {
+    const assetRequest = new Request(target, request);
+    return !devOrigin && env.ASSETS
+      ? env.ASSETS.fetch(assetRequest)
+      : fetch(assetRequest);
+  };
+  let response = await fetchSource();
+  if (response.status === 503) {
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    response = await fetchSource();
+  }
+  return response;
+}
+
 async function fetchAsset(
   request: Request,
   env: Env,
@@ -119,6 +159,8 @@ async function fetchAsset(
   cacheUrl: URL,
   context: ExecutionContext,
   mode: "immutable" | "revalidate",
+  locale?: Language,
+  fallbackUrl?: URL,
 ): Promise<Response> {
   const useWorkerCache = mode === "immutable";
   const secure = new URL(request.url).protocol === "https:";
@@ -135,23 +177,14 @@ async function fetchAsset(
     });
   }
 
-  const devOrigin = env.FUCKXTER_DEV_ASSET_ORIGIN;
-  const target = devOrigin
-    ? new URL(`${assetUrl.pathname}${assetUrl.search}`, devOrigin)
-    : assetUrl;
-  const fetchSource = () => {
-    const assetRequest = new Request(target, request);
-    return env.ASSETS ? env.ASSETS.fetch(assetRequest) : fetch(assetRequest);
-  };
-  let response = await fetchSource();
-  if (response.status === 503) {
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    response = await fetchSource();
+  let response = await fetchRawAsset(request, env, assetUrl);
+  if (response.status === 404 && fallbackUrl) {
+    response = await fetchRawAsset(request, env, fallbackUrl);
   }
   if (!response.ok || (request.method !== "GET" && request.method !== "HEAD")) {
     if ((response.headers.get("Content-Type") ?? "").includes("text/html")) {
       const headers = new Headers(response.headers);
-      setHtmlHeaders(headers, secure);
+      setHtmlHeaders(headers, secure, locale);
       return new Response(response.body, {
         status: response.status,
         statusText: response.statusText,
@@ -161,7 +194,12 @@ async function fetchAsset(
     return response;
   }
 
-  const stored = cacheableAssetResponse(response, useWorkerCache, secure);
+  const stored = cacheableAssetResponse(
+    response,
+    useWorkerCache,
+    secure,
+    locale,
+  );
   if (!useWorkerCache) return stored;
 
   const headers = new Headers(stored.headers);
@@ -194,7 +232,6 @@ function cachePage(response: Response, staticPage = false): Response {
   });
 }
 
-/** 每组路由只认自己的前缀，顺序不影响结果。 */
 const ROUTES: RouteHandler[] = [
   feedRoutes,
   authRoutes,
@@ -210,6 +247,7 @@ async function route(
   request: Request,
   env: Env,
   url: URL,
+  apiPath: string,
   context: ExecutionContext,
 ): Promise<Response> {
   const input = {
@@ -217,7 +255,7 @@ async function route(
     env,
     url,
     context,
-    parts: routeSegments(url.pathname),
+    parts: routeSegments(apiPath),
     method: request.method,
   };
   for (const handler of ROUTES) {
@@ -227,6 +265,49 @@ async function route(
   throw new HttpError(404, "NOT_FOUND", "接口不存在。");
 }
 
+function resolveApiRequestPath(url: URL, env: Env): string | null {
+  const hostname = url.hostname.toLowerCase();
+  const pathname = url.pathname;
+  const lower = pathname.toLowerCase();
+
+  let configuredApiHost = "api.fuckxter.site";
+  if (env.FUCKXTER_API_ORIGIN) {
+    try {
+      configuredApiHost = new URL(
+        env.FUCKXTER_API_ORIGIN,
+      ).hostname.toLowerCase();
+    } catch {}
+  }
+
+  if (hostname === configuredApiHost || hostname === "api.fuckxter.site") {
+    return pathname;
+  }
+  if (lower === "/api" || lower.startsWith("/api/")) {
+    return pathname.slice(4) || "/";
+  }
+
+  const isDedicatedApiPath =
+    lower === "/health" ||
+    lower === "/timeline" ||
+    lower === "/search" ||
+    lower === "/me" ||
+    lower.startsWith("/me/") ||
+    lower.startsWith("/auth/") ||
+    lower === "/posts" ||
+    lower.startsWith("/posts/") ||
+    lower === "/notifications" ||
+    lower.startsWith("/notifications/") ||
+    lower === "/dm" ||
+    lower.startsWith("/dm/") ||
+    lower === "/media" ||
+    lower.startsWith("/media/") ||
+    lower.startsWith("/avatars/") ||
+    lower.startsWith("/headers/") ||
+    lower.startsWith("/users/");
+
+  return isDedicatedApiPath ? pathname : null;
+}
+
 export default {
   async fetch(
     request: Request,
@@ -234,94 +315,92 @@ export default {
     context: ExecutionContext,
   ): Promise<Response> {
     const url = new URL(request.url);
-    const hostname = url.hostname.toLowerCase();
-    const pathname = url.pathname.toLowerCase();
-    const isDedicatedApiPath =
-      pathname === "/health" ||
-      pathname === "/messages/live" ||
-      pathname === "/timeline" ||
-      pathname === "/search" ||
-      pathname === "/me" ||
-      pathname.startsWith("/me/") ||
-      pathname.startsWith("/auth/") ||
-      pathname.startsWith("/posts") ||
-      pathname === "/media" ||
-      pathname.startsWith("/media/") ||
-      pathname.startsWith("/avatars/") ||
-      pathname.startsWith("/headers/") ||
-      pathname.startsWith("/users/");
-    const accept = request.headers.get("Accept") ?? "";
-    const wantsJson =
-      accept.includes("application/json") && !accept.includes("text/html");
-    const isOverlappingApiPath =
-      (pathname === "/notice" ||
-        pathname === "/messages" ||
-        pathname.startsWith("/messages/")) &&
-      (wantsJson || (request.method !== "GET" && request.method !== "HEAD"));
-    const isApiHost =
-      hostname === "api.fuckxter.site" ||
-      isDedicatedApiPath ||
-      isOverlappingApiPath;
-    // API 根地址也必须是 JSON，不能回退到同一 Worker 承载的前端首页。
-    if (hostname === "api.fuckxter.site" && pathname === "/") {
-      return json(
-        { ok: true, service: "fuckxter-api", version: "v1" },
-        request,
-        env,
-      );
-    }
-    if (!isApiHost) {
-      const assetPath = assetPagePath(url.pathname);
-      const mode = isHashedAsset(url.pathname) ? "immutable" : "revalidate";
-      if (
-        assetPath &&
-        (request.method === "GET" || request.method === "HEAD")
-      ) {
-        const assetUrl = new URL(url);
-        assetUrl.pathname = assetPath;
-        const cacheUrl = new URL(assetUrl);
-        cacheUrl.search = "";
-        const response = await fetchAsset(
+    const apiPath = resolveApiRequestPath(url, env);
+
+    if (apiPath !== null) {
+      const headers = corsHeaders(request, env);
+      if (request.method === "OPTIONS") {
+        return new Response(null, { status: 204, headers });
+      }
+      if (apiPath === "/") {
+        return json(
+          { ok: true, service: "fuckxter-api", version: "v2" },
           request,
           env,
-          assetUrl,
-          cacheUrl,
-          context,
-          mode,
         );
-        // 帖子页补上 og:*，Telegram 之类的爬虫才抓得到内容
-        if (assetPath === "/post/") {
-          const rendered = await withPostPageHtml(request, env, url, response);
-          return request.method === "GET" ? cachePage(rendered) : rendered;
-        }
-        if (assetPath === "/user/") {
-          const rendered = await withUserPageHtml(request, env, url, response);
-          return request.method === "GET" ? cachePage(rendered) : rendered;
-        }
-        if (assetPath === "/connections/") {
-          return await withConnectionsPageHtml(request, env, url, response);
-        }
-        if (assetPath === "/messages/" && url.pathname === "/messages") {
-          return await withMessagesPageHtml(request, env, response);
-        }
-        return response;
       }
-      const response = await fetchAsset(request, env, url, url, context, mode);
-      return request.method === "GET" && url.pathname === "/"
-        ? cachePage(response, true)
-        : response;
+      try {
+        assertTrustedOrigin(request, env);
+        return await route(request, env, url, apiPath, context);
+      } catch (error) {
+        return errorResponse(error, request, env);
+      }
     }
 
-    const headers = corsHeaders(request, env);
-    if (request.method === "OPTIONS") {
-      return new Response(null, { status: 204, headers });
+    const segments = routeSegments(url.pathname);
+    const explicitLocale = isLanguage(segments[1]) ? segments[1] : null;
+    const logicalPath = explicitLocale
+      ? `/${segments.slice(2).join("/")}`
+      : url.pathname;
+    const assetPath = assetPagePath(logicalPath);
+    const mode = isHashedAsset(url.pathname) ? "immutable" : "revalidate";
+
+    if (assetPath && (request.method === "GET" || request.method === "HEAD")) {
+      const locale = explicitLocale ?? resolveRequestLanguage(request);
+      const assetUrl = new URL(url);
+      assetUrl.pathname = localizedAssetPath(locale, assetPath);
+      const fallbackUrl = new URL(url);
+      fallbackUrl.pathname = localizedAssetPath(DEFAULT_LANGUAGE, assetPath);
+      const cacheUrl = new URL(assetUrl);
+      cacheUrl.search = "";
+
+      const response = await fetchAsset(
+        request,
+        env,
+        assetUrl,
+        cacheUrl,
+        context,
+        mode,
+        locale,
+        fallbackUrl,
+      );
+
+      if (assetPath === "/post/") {
+        const rendered = await withPostPageHtml(
+          request,
+          env,
+          url,
+          response,
+          locale,
+        );
+        return request.method === "GET" ? cachePage(rendered) : rendered;
+      }
+      if (assetPath === "/user/") {
+        const rendered = await withUserPageHtml(
+          request,
+          env,
+          url,
+          response,
+          locale,
+        );
+        return request.method === "GET" ? cachePage(rendered) : rendered;
+      }
+      if (assetPath === "/connections/") {
+        return withConnectionsPageHtml(request, env, url, response, locale);
+      }
+      if (
+        assetPath === "/messages/" &&
+        normalizePagePath(logicalPath) === "/messages"
+      ) {
+        return withMessagesPageHtml(request, env, url, response);
+      }
+      if (assetPath === "/" && request.method === "GET") {
+        return cachePage(response, true);
+      }
+      return response;
     }
-    try {
-      assertTrustedOrigin(request, env);
-      return await route(request, env, url, context);
-    } catch (error) {
-      return errorResponse(error, request, env);
-    }
+
+    return fetchAsset(request, env, url, url, context, mode);
   },
 
   async queue(batch: MessageBatch<Job>, env: Env): Promise<void> {

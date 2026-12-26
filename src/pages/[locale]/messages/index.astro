@@ -1,0 +1,126 @@
+---
+import "../../../styles/messages.css";
+
+import Header from "../../../components/Header.astro";
+import Layout from "../../../layouts/Layout.astro";
+export { getLocaleStaticPaths as getStaticPaths } from "../../../lib/i18n/server";
+---
+
+<Layout title="私信">
+  <div class="app subpage" data-messages>
+    <Header label="← 返回" />
+
+    <main class="messages-main">
+      <section class="messages-panel" data-role="threads-panel">
+        <header class="messages-head">
+          <div>
+            <h1>私信</h1>
+            <p data-role="threads-summary">正在加载…</p>
+          </div>
+        </header>
+        <button
+          type="button"
+          class="new-chat"
+          data-role="new-chat"
+          aria-expanded="false"
+          aria-controls="message-contacts"
+        >
+          <span class="new-chat-icon" aria-hidden="true">
+            +
+          </span>
+          <span>
+            <strong>发起聊天</strong>
+            <small>从好友列表中选择联系人</small>
+          </span>
+        </button>
+        <div
+          class="quick-start"
+          id="message-contacts"
+          data-role="quick-start"
+          hidden
+        >
+          <div class="quick-start-head">
+            <strong>选择联系人</strong>
+            <small data-role="quick-start-hint"></small>
+          </div>
+          <div class="quick-start-list" data-role="quick-start-list"></div>
+        </div>
+        <div class="thread-list" data-role="thread-list" aria-busy="true">
+          {[0, 1, 2, 3].map(() => (
+            <div class="thread thread-skeleton" aria-hidden="true">
+              <span class="thread-skeleton-avatar"></span>
+              <span class="thread-skeleton-copy">
+                <span></span>
+                <span></span>
+              </span>
+            </div>
+          ))}
+        </div>
+        <p class="status" data-role="threads-empty" hidden>
+          还没有私信，点击「发起聊天」或去对方主页开始会话。
+        </p>
+      </section>
+
+      <section class="chat-placeholder" data-role="chat-placeholder">
+        <svg
+          viewBox="0 0 48 48"
+          aria-hidden="true"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.5"
+        >
+          <path d="M8 9h30v23H21l-9 7v-7H8z"></path>
+          <path d="M16 18h14M16 24h9"></path>
+        </svg>
+        <h2>开始一段对话</h2>
+        <p>选择左侧会话，或发起聊天</p>
+      </section>
+
+      <section class="chat" data-role="chat" hidden>
+        <header class="chat-head">
+          <a class="chat-user" data-role="chat-user" href="#">
+            <span class="avatar chat-avatar" data-role="chat-avatar"></span>
+            <span class="chat-meta">
+              <strong data-role="chat-name"></strong>
+              <small data-role="chat-handle"></small>
+            </span>
+          </a>
+          <a class="chat-profile" data-role="chat-profile" href="#">
+            查看主页
+          </a>
+        </header>
+
+        <div class="chat-messages" data-role="chat-messages"></div>
+
+        <form class="chat-composer" data-role="chat-form" novalidate>
+          <textarea
+            class="chat-input"
+            data-role="chat-input"
+            rows="1"
+            maxlength="1000"
+            placeholder="写点私信…"
+            aria-label="私信内容"
+          ></textarea>
+          <button
+            type="submit"
+            class="primary-btn chat-send"
+            data-role="chat-send"
+            disabled
+          >
+            发送
+          </button>
+        </form>
+        <p
+          class="chat-status"
+          data-role="chat-status"
+          aria-live="polite"
+          hidden
+        ></p>
+      </section>
+    </main>
+  </div>
+</Layout>
+
+<script>
+  import "../../../lib/pages/messages";
+</script>

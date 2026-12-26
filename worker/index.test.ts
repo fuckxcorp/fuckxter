@@ -99,7 +99,12 @@ describe("routing", () => {
   });
 
   test("account routes require a session", async () => {
-    for (const path of ["/me/saved", "/notice", "/messages"]) {
+    for (const path of [
+      "/me/saved",
+      "/me/unread",
+      "/notifications",
+      "/dm/threads",
+    ]) {
       const response = await call(path, {
         headers: { Accept: "application/json" },
       });

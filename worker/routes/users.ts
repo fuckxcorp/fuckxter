@@ -52,8 +52,8 @@ export const userRoutes: RouteHandler = async ({
     const active = method === "PUT";
     return json(
       action === "follow"
-        ? await setFollow(env, user.id, handle, active)
-        : await setBlock(env, user.id, handle, active),
+        ? await setFollow(env, user, handle, active)
+        : await setBlock(env, user, handle, active),
       request,
       env,
     );

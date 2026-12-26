@@ -3,6 +3,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
+import { usernameKey } from "../../shared/validation.ts";
 import type { Env } from "../shared/platform.ts";
 
 const MIGRATIONS = fileURLToPath(new URL("../databases/", import.meta.url));
@@ -104,12 +105,14 @@ export interface TestEnv {
 
 export function createTestEnv(): TestEnv {
   const sqlite = new DatabaseSync(":memory:");
+  sqlite.exec("PRAGMA foreign_keys = ON;");
   for (const file of readdirSync(MIGRATIONS).sort()) {
     if (file.endsWith(".sql")) {
       sqlite.exec(readFileSync(MIGRATIONS + file, "utf8"));
     }
   }
   const bucket = new MemoryBucket();
+  const kvStore = new Map<string, string>();
   const jobs: unknown[] = [];
   const env = {
     DB: {
@@ -120,28 +123,39 @@ export function createTestEnv(): TestEnv {
         return results;
       },
     },
+    KV: {
+      get: async (key: string) => kvStore.get(key) ?? null,
+      put: async (key: string, value: string) => {
+        kvStore.set(key, value);
+      },
+      delete: async (key: string) => {
+        kvStore.delete(key);
+      },
+    },
     MEDIA_CACHE: bucket,
     JOBS: { send: async (job: unknown) => void jobs.push(job) },
     FUCKXTER_ORIGINS: "https://fuckxter.site,https://api.fuckxter.site",
+    FUCKXTER_API_ORIGIN: "https://api.fuckxter.site",
   } as unknown as Env;
   return { env, sqlite, bucket, jobs };
 }
 
 let userCount = 0;
 
-/** 直接往库里插一个用户，返回它的 id（就是小写的用户名）。 */
+/** 直接往库里插一个用户，返回它的不可变 id。 */
 export function addUser(test: TestEnv, handle: string, name = handle): string {
-  const id = handle.toLowerCase();
+  const handleKey = usernameKey(handle);
   const now = new Date().toISOString();
   userCount += 1;
+  const id = `uid-${userCount}-${handleKey}`;
   test.sqlite
     .prepare(
       `INSERT INTO users (
-         id, credential_id, handle, email, password_hash, password_salt, name,
+         id, handle, handle_key, email, password_hash, password_salt, name,
          verified, bio, region, gender, birthday, created_at, updated_at
        ) VALUES (?, ?, ?, ?, 'x', 'x', ?, 0, '', '', '', '', ?, ?)`,
     )
-    .run(id, `cred-${userCount}`, handle, `${id}@example.test`, name, now, now);
+    .run(id, handle, handleKey, `${handleKey}@example.test`, name, now, now);
   return id;
 }
 

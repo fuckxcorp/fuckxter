@@ -1,39 +1,9 @@
 import { clearAccountDraft } from "../feed/draft";
 import { navigate } from "astro:transitions/client";
 import { ApiError, apiRequest } from "../core/http";
-import type { DmPolicy, FeedUser } from "../core/types";
+import type { Account, DmPolicy, FeedUser, S3Config } from "../core/types";
 
-export interface Account {
-  profile: {
-    name: string;
-    handle: string;
-    bio: string;
-    email: string;
-    region: string;
-    gender: string;
-    birthday: string;
-  };
-  avatarUrl: string | null;
-  headerUrl: string | null;
-  twoFactorEnabled: boolean;
-  recoveryCodeCount: number;
-  /** 谁可以给我发私信 */
-  dmPolicy?: DmPolicy;
-  createdAt: string;
-}
-
-export interface S3Config {
-  id?: string;
-  name?: string;
-  endpoint: string;
-  region: string;
-  bucket: string;
-  accessKeyId: string;
-  secretAccessKey: string;
-  pathStyle: boolean;
-  isDefault?: boolean;
-  enabled?: boolean;
-}
+export type { Account, S3Config };
 
 interface AccountResponse {
   account: Account | null;
@@ -130,7 +100,7 @@ export function hydrateSession(force = false): Promise<Account | null> {
 export function toFeedUser(value: Account | null): FeedUser {
   if (!value) return { id: "guest", name: "访客", handle: "guest" };
   return {
-    id: `self-${value.profile.handle}`,
+    id: value.id || `self-${value.profile.handle}`,
     name: value.profile.name,
     handle: value.profile.handle,
   };
@@ -177,6 +147,29 @@ export async function signOut(): Promise<void> {
     setAccount(null);
     sessionPromise = Promise.resolve(null);
   }
+}
+
+export function requestPasswordReset(
+  email: string,
+): Promise<{ ok: boolean; cooldown: number }> {
+  return apiRequest<{ ok: boolean; cooldown: number }>(
+    "/auth/password-reset/request",
+    {
+      method: "POST",
+      body: JSON.stringify({ email }),
+    },
+  );
+}
+
+export async function confirmPasswordReset(input: {
+  email: string;
+  code: string;
+  newPassword: string;
+}): Promise<void> {
+  await apiRequest<{ ok: boolean }>("/auth/password-reset/confirm", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
 }
 
 export async function updateProfile(input: {

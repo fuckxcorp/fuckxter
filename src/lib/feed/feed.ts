@@ -1,3 +1,4 @@
+import { MAX_POST_CHARS, MAX_POST_MEDIA } from "../../../shared/rich-text";
 import {
   clearAccountDraft,
   readAccountDraft,
@@ -5,7 +6,7 @@ import {
   draftKey,
 } from "./draft";
 import { preloadPost } from "./post-request";
-import { confirmTranslated } from "../i18n";
+import { confirmTranslated, t } from "../i18n";
 import { navigate } from "astro:transitions/client";
 import {
   createPost,
@@ -54,8 +55,8 @@ import type {
 import { dismissHomeSplash } from "../ui/splash";
 import { postPath, userPath } from "../core/urls";
 
-const MAX_CHARS = 1000;
-const MAX_MEDIA = 10;
+const MAX_CHARS = MAX_POST_CHARS;
+const MAX_MEDIA = MAX_POST_MEDIA;
 
 const COLUMN_STORAGE_KEY = "fk_columns";
 
@@ -145,8 +146,7 @@ function searchUsersSection(result: SearchResult): HTMLElement | null {
     const handle = el("span");
     handle.textContent = `@${user.handle}`;
     const bio = el("p");
-    bio.toggleAttribute("data-i18n-ui", !user.bio);
-    bio.textContent = user.bio || "这个人很懒，什么都没有写。";
+    bio.textContent = user.bio || t("这个人很懒，什么都没有写。");
     copy.append(name, handle, bio);
     row.append(avatar, copy);
     section.append(row);

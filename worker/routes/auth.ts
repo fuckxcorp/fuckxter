@@ -1,5 +1,9 @@
 import { loginOrRegister } from "../accounts/accounts";
 import {
+  confirmPasswordReset,
+  requestPasswordReset,
+} from "../accounts/password-reset";
+import {
   accountFromRow,
   clearSessionCookie,
   createSession,
@@ -19,7 +23,46 @@ export const authRoutes: RouteHandler = async ({
   method,
   context,
 }) => {
-  if (parts[1] !== "auth" || parts.length !== 3) return null;
+  if (parts[1] !== "auth") return null;
+
+  if (
+    parts.length === 4 &&
+    parts[2] === "password-reset" &&
+    method === "POST"
+  ) {
+    const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+    if (parts[3] === "request") {
+      const body = await readJson<{ email?: string }>(request);
+      return json(
+        await requestPasswordReset(env, body.email ?? "", ip),
+        request,
+        env,
+      );
+    }
+    if (parts[3] === "confirm") {
+      const body = await readJson<{
+        email?: string;
+        code?: string;
+        newPassword?: string;
+      }>(request);
+      return json(
+        await confirmPasswordReset(
+          env,
+          {
+            email: body.email ?? "",
+            code: body.code ?? "",
+            newPassword: body.newPassword ?? "",
+          },
+          ip,
+        ),
+        request,
+        env,
+      );
+    }
+    return null;
+  }
+
+  if (parts.length !== 3) return null;
 
   if (parts[2] === "me" && method === "GET") {
     const user = await getOptionalUser(request, env);
@@ -51,7 +94,6 @@ export const authRoutes: RouteHandler = async ({
       request,
       env,
     );
-    // 新注册：欢迎通知丢后台，不占注册响应的时间
     if (result.created) {
       context.waitUntil(
         enqueueJob(env, {

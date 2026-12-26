@@ -1,3 +1,4 @@
+import type { UserProfile, UserSummary } from "../../shared/contracts";
 import { HttpError } from "../shared/http";
 import type { Env } from "../shared/platform";
 import { usernameKey } from "./usernames";
@@ -57,7 +58,7 @@ interface UserSummaryRow {
   following_count: number;
 }
 
-function publicUserSummary(row: UserSummaryRow) {
+function publicUserSummary(row: UserSummaryRow): UserSummary {
   return {
     id: row.id,
     handle: row.handle,
@@ -79,7 +80,16 @@ function publicUserSummary(row: UserSummaryRow) {
   };
 }
 
-function publicProfile(row: ProfileRow, headerUrl: string | null) {
+function canMessageFrom(row: ProfileRow): boolean {
+  if (row.is_self || row.blocked || row.deleted_at) return false;
+  if (row.dm_policy === "nobody") return false;
+  if (row.dm_policy === "mutual") {
+    return Boolean(row.following && row.follows_viewer);
+  }
+  return true;
+}
+
+function publicProfile(row: ProfileRow, headerUrl: string | null): UserProfile {
   return {
     id: row.id,
     handle: row.handle,
@@ -111,26 +121,13 @@ function publicProfile(row: ProfileRow, headerUrl: string | null) {
   };
 }
 
-/** 按对方的私信权限判断「我能不能给他发私信」，主页上的私信按钮据此置灰 */
-function canMessageFrom(row: ProfileRow): boolean {
-  if (row.is_self || row.blocked || row.deleted_at) return false;
-  if (row.dm_policy === "nobody") return false;
-  if (row.dm_policy === "mutual") {
-    return Boolean(row.following && row.follows_viewer);
-  }
-  return true;
-}
-
 export async function getUserProfile(
   env: Env,
   viewerId: string | null,
   handle: string,
-) {
+): Promise<UserProfile | null> {
   if (!viewerId) {
-    const cached = await getCachedProfile<ReturnType<typeof publicProfile>>(
-      env,
-      handle,
-    );
+    const cached = await getCachedProfile<UserProfile>(env, handle);
     if (cached) return cached;
   }
   const row = await env.DB.prepare(
@@ -169,7 +166,7 @@ export async function getUserProfile(
          WHERE back.follower_id = u.id AND back.followee_id = ?
        ) AS follows_viewer
      FROM users u
-     WHERE u.id = ?
+     WHERE u.handle_key = ?
      LIMIT 1`,
   )
     .bind(
@@ -193,7 +190,11 @@ export async function getUserProfile(
   return profile;
 }
 
-export async function searchUsers(env: Env, query: string, limit = 10) {
+export async function searchUsers(
+  env: Env,
+  query: string,
+  limit = 10,
+): Promise<UserSummary[]> {
   const value = normalizeSearch(query);
   if (!value) return [];
   const pattern = likePattern(value);
@@ -209,7 +210,7 @@ export async function searchUsers(env: Env, query: string, limit = 10) {
      FROM users u
      WHERE (u.handle LIKE ? ESCAPE '\\' OR u.name LIKE ? ESCAPE '\\')
        AND u.deleted_at IS NULL
-     ORDER BY CASE WHEN u.handle = ? THEN 0 ELSE 1 END, u.handle ASC
+     ORDER BY CASE WHEN u.handle_key = ? THEN 0 ELSE 1 END, u.handle_key ASC
      LIMIT ?`,
   )
     .bind(
@@ -226,7 +227,14 @@ export async function getFollowUsers(
   env: Env,
   handle: string,
   kind: "followers" | "following",
-) {
+): Promise<UserSummary[]> {
+  const target = await env.DB.prepare(
+    "SELECT id FROM users WHERE handle_key = ? LIMIT 1",
+  )
+    .bind(usernameKey(handle))
+    .first<{ id: string }>();
+  if (!target) return [];
+
   const relation =
     kind === "followers" ? "u.id = f.follower_id" : "u.id = f.followee_id";
   const result = await env.DB.prepare(
@@ -245,40 +253,42 @@ export async function getFollowUsers(
      ORDER BY f.created_at DESC
      LIMIT 100`,
   )
-    .bind(usernameKey(handle))
+    .bind(target.id)
     .all<UserSummaryRow>();
   return (result.results ?? []).map(publicUserSummary);
 }
 
 export async function setFollow(
   env: Env,
-  followerId: string,
+  follower: { id: string; handle: string },
   handle: string,
   active: boolean,
 ) {
-  const target = await env.DB.prepare("SELECT id FROM users WHERE id = ?")
+  const target = await env.DB.prepare(
+    "SELECT id, handle FROM users WHERE handle_key = ? AND deleted_at IS NULL",
+  )
     .bind(usernameKey(handle))
-    .first<{ id: string }>();
+    .first<{ id: string; handle: string }>();
   if (!target) throw new HttpError(404, "USER_NOT_FOUND", "用户不存在。");
-  if (target.id === followerId) {
+  if (target.id === follower.id) {
     throw new HttpError(400, "CANNOT_FOLLOW_SELF", "不能关注自己。");
   }
-  if (await isBlockedBetween(env, followerId, target.id)) {
+  if (await isBlockedBetween(env, follower.id, target.id)) {
     throw new HttpError(403, "BLOCKED", "你们之间存在拉黑关系。");
   }
 
-  const eventKey = `follow:${followerId}:${target.id}`;
+  const eventKey = `follow:${follower.id}:${target.id}`;
   if (active) {
     await env.DB.prepare(
       `INSERT INTO follows (follower_id, followee_id, created_at)
        VALUES (?, ?, ?)
        ON CONFLICT(follower_id, followee_id) DO NOTHING`,
     )
-      .bind(followerId, target.id, new Date().toISOString())
+      .bind(follower.id, target.id, new Date().toISOString())
       .run();
     await createNotification(env, {
       recipientId: target.id,
-      actorId: followerId,
+      actorId: follower.id,
       type: "follow",
       eventKey,
     });
@@ -286,7 +296,7 @@ export async function setFollow(
     await env.DB.prepare(
       "DELETE FROM follows WHERE follower_id = ? AND followee_id = ?",
     )
-      .bind(followerId, target.id)
+      .bind(follower.id, target.id)
       .run();
     await deleteNotification(env, eventKey);
   }
@@ -296,9 +306,9 @@ export async function setFollow(
   )
     .bind(target.id)
     .first<{ count: number }>();
-  await clearProfileCache(env, followerId, target.id);
+  await clearProfileCache(env, follower.handle, target.handle);
   return {
-    handle,
+    handle: target.handle,
     following: active,
     followers: Number(count?.count ?? 0),
   };
@@ -322,15 +332,17 @@ export async function isBlockedBetween(
 
 export async function setBlock(
   env: Env,
-  blockerId: string,
+  blocker: { id: string; handle: string },
   handle: string,
   active: boolean,
 ) {
-  const target = await env.DB.prepare("SELECT id FROM users WHERE id = ?")
+  const target = await env.DB.prepare(
+    "SELECT id, handle FROM users WHERE handle_key = ?",
+  )
     .bind(usernameKey(handle))
-    .first<{ id: string }>();
+    .first<{ id: string; handle: string }>();
   if (!target) throw new HttpError(404, "USER_NOT_FOUND", "用户不存在。");
-  if (target.id === blockerId) {
+  if (target.id === blocker.id) {
     throw new HttpError(400, "CANNOT_BLOCK_SELF", "不能拉黑自己。");
   }
 
@@ -340,49 +352,59 @@ export async function setBlock(
        VALUES (?, ?, ?)
        ON CONFLICT(blocker_id, blocked_id) DO NOTHING`,
     )
-      .bind(blockerId, target.id, new Date().toISOString())
+      .bind(blocker.id, target.id, new Date().toISOString())
       .run();
     await env.DB.prepare(
       `DELETE FROM follows
        WHERE (follower_id = ? AND followee_id = ?)
           OR (follower_id = ? AND followee_id = ?)`,
     )
-      .bind(blockerId, target.id, target.id, blockerId)
+      .bind(blocker.id, target.id, target.id, blocker.id)
       .run();
-    await deleteNotification(env, `follow:${blockerId}:${target.id}`);
-    await deleteNotification(env, `follow:${target.id}:${blockerId}`);
+    await deleteNotification(env, `follow:${blocker.id}:${target.id}`);
+    await deleteNotification(env, `follow:${target.id}:${blocker.id}`);
   } else {
     await env.DB.prepare(
       "DELETE FROM blocks WHERE blocker_id = ? AND blocked_id = ?",
     )
-      .bind(blockerId, target.id)
+      .bind(blocker.id, target.id)
       .run();
   }
 
-  await clearProfileCache(env, blockerId, target.id);
-
-  return { handle: target.id, blocked: active };
+  await clearProfileCache(env, blocker.handle, target.handle);
+  return { handle: target.handle, blocked: active };
 }
 
-export async function clearAvatar(env: Env, userId: string) {
-  const user = await env.DB.prepare("SELECT avatar_key FROM users WHERE id = ?")
-    .bind(userId)
-    .first<{ avatar_key: string | null }>();
-  await env.DB.prepare(
-    `UPDATE users
-     SET avatar_media_id = NULL, avatar_key = NULL, updated_at = ?
-     WHERE id = ?`,
+export async function clearAvatar(
+  env: Env,
+  user: { id: string; handle: string },
+) {
+  const current = await env.DB.prepare(
+    "SELECT avatar_key FROM users WHERE id = ?",
   )
-    .bind(new Date().toISOString(), userId)
-    .run();
-  if (user?.avatar_key) await env.MEDIA_CACHE.delete(user.avatar_key);
-  await clearProfileCache(env, userId);
+    .bind(user.id)
+    .first<{ avatar_key: string | null }>();
+  await env.DB.batch([
+    env.DB.prepare(
+      `UPDATE users
+       SET avatar_media_id = NULL, avatar_key = NULL, updated_at = ?
+       WHERE id = ?`,
+    ).bind(new Date().toISOString(), user.id),
+    env.DB.prepare(
+      "DELETE FROM media_references WHERE entity_type = 'avatar' AND entity_id = ?",
+    ).bind(user.id),
+  ]);
+  if (current?.avatar_key) await env.MEDIA_CACHE.delete(current.avatar_key);
+  await clearProfileCache(env, user.handle);
 }
 
-export async function clearHeader(env: Env, handle: string) {
-  await env.MEDIA_CACHE.delete(headerObjectKey(handle));
+export async function clearHeader(
+  env: Env,
+  user: { id: string; handle: string },
+) {
+  await env.MEDIA_CACHE.delete(headerObjectKey(user.handle));
   await env.DB.prepare("UPDATE users SET updated_at = ? WHERE id = ?")
-    .bind(new Date().toISOString(), usernameKey(handle))
+    .bind(new Date().toISOString(), user.id)
     .run();
-  await clearProfileCache(env, handle);
+  await clearProfileCache(env, user.handle);
 }

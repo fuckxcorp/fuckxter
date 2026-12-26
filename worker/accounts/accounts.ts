@@ -1,15 +1,17 @@
+import type { DmPolicy } from "../../shared/contracts";
+import { isValidBirthday, isValidEmail } from "../../shared/validation";
 import { rateLimit } from "../shared/rate-limit";
 import { HttpError } from "../shared/http";
 import {
   createPasswordHash,
   decryptSecret,
   encryptSecret,
-  randomID,
   randomBytes,
+  randomID,
   verifyPassword,
 } from "../shared/crypto";
 import type { Env, UserRow } from "../shared/platform";
-import { moveAvatar, moveHeader } from "../posts/media";
+import { moveAvatar, moveHeader } from "../media/upload";
 import { headerObjectKey } from "./avatar";
 import { accountFromRow } from "./security";
 import {
@@ -22,10 +24,15 @@ import {
 import { usernameKey, validateUsername } from "./usernames";
 import { clearProfileCache } from "./profile-cache";
 
-const RESERVED_HANDLES = new Set(["user", "post", "settings", "api", "assets"]);
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const MIN_BIRTHDAY = "1700-01-01";
-/** 申请删除后的宽限期：这之内登录回来就自动取消删除。 */
+const RESERVED_HANDLES = new Set([
+  "user",
+  "post",
+  "settings",
+  "api",
+  "assets",
+  "dm",
+  "notifications",
+]);
 const DELETION_GRACE_MS = 3 * 24 * 60 * 60 * 1000;
 
 function validateNewPassword(password: string): void {
@@ -42,16 +49,7 @@ function validateNewPassword(password: string): void {
 
 function validateBirthday(value: string): string {
   const birthday = value.trim();
-  if (!birthday) return "";
-  const date = new Date(`${birthday}T00:00:00Z`);
-  const today = new Date().toISOString().slice(0, 10);
-  if (
-    !/^\d{4}-\d{2}-\d{2}$/.test(birthday) ||
-    Number.isNaN(date.getTime()) ||
-    date.toISOString().slice(0, 10) !== birthday ||
-    birthday < MIN_BIRTHDAY ||
-    birthday > today
-  ) {
+  if (!isValidBirthday(birthday)) {
     throw new HttpError(
       400,
       "INVALID_BIRTHDAY",
@@ -61,15 +59,9 @@ function validateBirthday(value: string): string {
   return birthday;
 }
 
-/** 用户名用的字母表：去掉 l / o 这类易混字符，刚好 32 个，取模无偏差。 */
 const HANDLE_ALPHABET = "abcdefghijkmnpqrstuvwxyz23456789";
 const HANDLE_LENGTH = 10;
 
-/**
- * 注册时分配的用户名完全随机，不从邮箱推导：
- * 免得两个同名前缀的邮箱互相挤占，也不至于把邮箱暴露在用户名里。
- * 10 位 32 进制 = 50 bit，撞名基本不可能，下面仍然会查一次库兜底。
- */
 function randomHandle(): string {
   return [...randomBytes(HANDLE_LENGTH)]
     .map((byte) => HANDLE_ALPHABET[byte % HANDLE_ALPHABET.length])
@@ -81,7 +73,7 @@ async function uniqueHandle(env: Env): Promise<string> {
     const handle = randomHandle();
     if (RESERVED_HANDLES.has(handle)) continue;
     const taken = await env.DB.prepare(
-      "SELECT id FROM users WHERE id = ? LIMIT 1",
+      "SELECT id FROM users WHERE handle_key = ? LIMIT 1",
     )
       .bind(handle)
       .first<{ id: string }>();
@@ -96,22 +88,16 @@ async function findUserByIdentifier(
 ): Promise<UserRow | null> {
   const handleKey = identifier.includes("@") ? "" : usernameKey(identifier);
   return env.DB.prepare(
-    "SELECT * FROM users WHERE email = ? COLLATE NOCASE OR id = ? LIMIT 1",
+    "SELECT * FROM users WHERE email = ? COLLATE NOCASE OR handle_key = ? LIMIT 1",
   )
     .bind(identifier, handleKey)
     .first<UserRow>();
 }
 
 async function getAccount(env: Env, userId: string) {
-  const row = await env.DB.prepare(
-    `SELECT u.*,
-       (SELECT COUNT(*) FROM recovery_codes rc
-        WHERE rc.user_id = u.id AND rc.used_at IS NULL) AS recovery_code_count
-     FROM users u
-     WHERE u.id = ?`,
-  )
+  const row = await env.DB.prepare("SELECT * FROM users WHERE id = ?")
     .bind(userId)
-    .first<UserRow & { recovery_code_count: number }>();
+    .first<UserRow>();
   if (!row) throw new HttpError(404, "USER_NOT_FOUND", "用户不存在。");
   return accountFromRow(env, row);
 }
@@ -130,12 +116,11 @@ export async function loginOrRegister(
   const identifier = identifierValue.trim().replace(/^@/, "").normalize("NFKC");
   if (!identifier) throw new HttpError(400, "EMAIL_REQUIRED", "请填写邮箱。");
   const recovery = recoveryCode?.trim() ?? "";
-  // 用恢复码登录时可以不带密码：恢复码是给「已经进不去」的人准备的凭据。
   if (!password && !recovery) {
     throw new HttpError(400, "PASSWORD_REQUIRED", "请填写密码。");
   }
   const isEmail = identifier.includes("@");
-  if (isEmail && (identifier.length > 254 || !EMAIL_PATTERN.test(identifier))) {
+  if (isEmail && !isValidEmail(identifier)) {
     throw new HttpError(400, "INVALID_EMAIL", "邮箱地址无效。");
   }
 
@@ -155,7 +140,6 @@ export async function loginOrRegister(
     let restored = false;
     if (user.deleted_at) {
       if (Date.now() - Date.parse(user.deleted_at) > DELETION_GRACE_MS) {
-        // 宽限期已过（定时清理还没跑到）：直接清掉，按新账号走注册
         await purgeUser(env, user);
         user = null;
       } else {
@@ -169,7 +153,6 @@ export async function loginOrRegister(
       }
     }
     if (user) {
-      // 已经用恢复码进来的就不用再验动态验证码了
       if (!recovery && user.two_factor_enabled) {
         if (!code?.trim()) {
           throw new HttpError(428, "TWO_FACTOR_REQUIRED", "请输入动态验证码。");
@@ -177,7 +160,7 @@ export async function loginOrRegister(
         const secret = await decryptSecret(
           user.totp_secret ?? "",
           env,
-          `user:${user.credential_id}:totp`,
+          `user:${user.id}:totp`,
         );
         if (!(await verifyTotp(secret, code.trim()))) {
           throw new HttpError(401, "INVALID_TOTP", "动态验证码不正确。");
@@ -191,11 +174,9 @@ export async function loginOrRegister(
     }
   }
 
-  // 账号不存在时不能拿恢复码去注册新号
   if (recovery) {
     throw new HttpError(401, "INVALID_RECOVERY_CODE", "恢复码无效或已被使用。");
   }
-
   if (!isEmail) {
     throw new HttpError(400, "INVALID_EMAIL", "注册需要填写有效的邮箱地址。");
   }
@@ -207,21 +188,21 @@ export async function loginOrRegister(
   const passwordValue = await createPasswordHash(password);
   let createdId: string | null = null;
   for (let attempt = 0; attempt < 5; attempt += 1) {
+    const id = randomID();
     const handle = await uniqueHandle(env);
     const handleKey = usernameKey(handle);
-    // 昵称先给一个占位，用户随时可以在设置里改
     const name = `user-${handle}`;
     try {
       await env.DB.prepare(
         `INSERT INTO users (
-           id, credential_id, handle, email, password_hash, password_salt, name, verified,
+           id, handle, handle_key, email, password_hash, password_salt, name, verified,
            bio, region, gender, birthday, created_at, updated_at
          ) VALUES (?, ?, ?, ?, ?, ?, ?, 0, '', '', '', '', ?, ?)`,
       )
         .bind(
-          handleKey,
-          randomID(),
+          id,
           handle,
+          handleKey,
           email,
           passwordValue.hash,
           passwordValue.salt,
@@ -230,7 +211,7 @@ export async function loginOrRegister(
           now,
         )
         .run();
-      createdId = handleKey;
+      createdId = id;
       break;
     } catch {
       const existing = await findUserByIdentifier(env, email);
@@ -256,28 +237,14 @@ export async function loginOrRegister(
   if (!createdId) {
     throw new HttpError(409, "IDENTIFIER_EXISTS", "邮箱或用户名已被使用。");
   }
-  user = await env.DB.prepare("SELECT * FROM users WHERE id = ?")
-    .bind(createdId)
-    .first<UserRow>();
-  if (!user) {
-    throw new HttpError(500, "USER_CREATE_FAILED", "创建账号失败。");
-  }
-  // 欢迎通知交给调用方用 waitUntil 丢进队列：注册响应不必等队列确认
   return {
-    userId: user.id,
-    account: await getAccount(env, user.id),
+    userId: createdId,
+    account: await getAccount(env, createdId),
     created: true,
   };
 }
 
-/**
- * 私信权限的取值：
- * - everyone：所有人都能给我发私信（默认）
- * - mutual：只有互相关注的人能发
- * - nobody：谁都不能发（已有会话还能看，但不能发新的）
- */
 export const DM_POLICIES = ["everyone", "mutual", "nobody"] as const;
-export type DmPolicy = (typeof DM_POLICIES)[number];
 
 export function normalizeDmPolicy(value: unknown): DmPolicy | null {
   return typeof value === "string" &&
@@ -302,6 +269,9 @@ export async function updateDmPolicy(
     .run();
 }
 
+/**
+ * 局部更新个人资料：未传入的字段保持原值，改 handle 仅更新 users 单行。
+ */
 export async function updateProfile(
   env: Env,
   userId: string,
@@ -314,18 +284,40 @@ export async function updateProfile(
     handle?: string;
   },
 ) {
-  const current = await env.DB.prepare("SELECT handle FROM users WHERE id = ?")
+  const current = await env.DB.prepare(
+    "SELECT handle, handle_key, name, bio, region, gender, birthday FROM users WHERE id = ?",
+  )
     .bind(userId)
-    .first<{ handle: string }>();
+    .first<{
+      handle: string;
+      handle_key: string;
+      name: string;
+      bio: string;
+      region: string;
+      gender: string;
+      birthday: string;
+    }>();
   if (!current) {
     throw new HttpError(401, "UNAUTHORIZED", "请先登录。");
   }
 
-  const username = validateUsername(input.handle ?? current.handle);
-  const birthday = validateBirthday(input.birthday ?? "");
-  if (username.handleKey !== userId) {
+  const username =
+    input.handle !== undefined
+      ? validateUsername(input.handle)
+      : { handle: current.handle, handleKey: current.handle_key };
+
+  if (RESERVED_HANDLES.has(username.handleKey)) {
+    throw new HttpError(409, "USERNAME_TAKEN", "用户名已被使用。");
+  }
+
+  const birthday =
+    input.birthday !== undefined
+      ? validateBirthday(input.birthday)
+      : current.birthday;
+
+  if (username.handleKey !== current.handle_key) {
     const existing = await env.DB.prepare(
-      "SELECT id FROM users WHERE id = ? LIMIT 1",
+      "SELECT id FROM users WHERE handle_key = ? LIMIT 1",
     )
       .bind(username.handleKey)
       .first<{ id: string }>();
@@ -333,28 +325,30 @@ export async function updateProfile(
       throw new HttpError(409, "USERNAME_TAKEN", "用户名已被使用。");
     }
   }
-  if (username.handle !== current.handle) {
-    await Promise.all([
-      moveAvatar(env, userId, username.handle),
-      moveHeader(env, current.handle, username.handle),
-    ]);
-  }
+
+  const nextName =
+    input.name !== undefined ? input.name.trim() || "User" : current.name;
+  const nextBio = input.bio !== undefined ? input.bio : current.bio;
+  const nextRegion =
+    input.region !== undefined ? input.region.trim() : current.region;
+  const nextGender =
+    input.gender !== undefined ? input.gender.trim() : current.gender;
 
   const now = new Date().toISOString();
   try {
     await env.DB.prepare(
       `UPDATE users
-       SET id = ?, handle = ?, name = ?, bio = ?, region = ?, gender = ?,
+       SET handle = ?, handle_key = ?, name = ?, bio = ?, region = ?, gender = ?,
            birthday = ?, updated_at = ?
        WHERE id = ?`,
     )
       .bind(
-        username.handleKey,
         username.handle,
-        input.name?.trim() || "User",
-        input.bio ?? "",
-        input.region?.trim() ?? "",
-        input.gender?.trim() ?? "",
+        username.handleKey,
+        nextName,
+        nextBio,
+        nextRegion,
+        nextGender,
         birthday,
         now,
         userId,
@@ -363,8 +357,15 @@ export async function updateProfile(
   } catch {
     throw new HttpError(409, "USERNAME_TAKEN", "用户名已被使用。");
   }
+
+  if (username.handle !== current.handle) {
+    await Promise.all([
+      moveAvatar(env, userId, username.handle),
+      moveHeader(env, current.handle, username.handle),
+    ]);
+  }
   await clearProfileCache(env, current.handle, username.handle);
-  return getAccount(env, username.handleKey);
+  return getAccount(env, userId);
 }
 
 export async function changeEmail(
@@ -381,7 +382,7 @@ export async function changeEmail(
     throw new HttpError(403, "INVALID_PASSWORD", "当前密码不正确。");
   }
   const email = emailValue.trim().toLowerCase();
-  if (email.length > 254 || !EMAIL_PATTERN.test(email)) {
+  if (!isValidEmail(email)) {
     throw new HttpError(400, "INVALID_EMAIL", "邮箱地址无效。");
   }
   try {
@@ -447,7 +448,7 @@ async function verifySecurityProof(
     const secret = await decryptSecret(
       user.totp_secret,
       env,
-      `user:${user.credential_id}:totp`,
+      `user:${user.id}:totp`,
     );
     if (await verifyTotp(secret, proof.code?.trim() ?? "")) return;
   }
@@ -472,7 +473,7 @@ export async function beginTwoFactor(
     WHERE id = ?`,
   )
     .bind(
-      await encryptSecret(secret, env, `user:${user.credential_id}:totp`),
+      await encryptSecret(secret, env, `user:${user.id}:totp`),
       sessionId,
       Date.now() + 600_000,
       userId,
@@ -500,10 +501,11 @@ export async function confirmTwoFactor(
   const secret = await decryptSecret(
     user.pending_totp_secret,
     env,
-    `user:${user.credential_id}:totp`,
+    `user:${user.id}:totp`,
   );
-  if (!(await verifyTotp(secret, code.trim())))
+  if (!(await verifyTotp(secret, code.trim()))) {
     throw new HttpError(400, "INVALID_TOTP", "动态验证码不正确。");
+  }
   const updated = await env.DB.prepare(
     `UPDATE users SET totp_secret = pending_totp_secret,
     two_factor_enabled = 1, pending_totp_secret = NULL, pending_totp_session = NULL,
@@ -518,8 +520,9 @@ export async function confirmTwoFactor(
       Date.now(),
     )
     .run();
-  if (!updated.meta?.changes)
+  if (!updated.meta?.changes) {
     throw new HttpError(409, "TOTP_NOT_STARTED", "请先开始动态验证码设置。");
+  }
   return { account: await getAccount(env, userId) };
 }
 
@@ -552,24 +555,23 @@ export async function replaceRecoveryCodes(
   return { codes, recoveryCodeCount: codes.length };
 }
 
-/**
- * 申请删除账号：只做标记并踢掉所有会话，外发内容立刻对外不可见。
- * 宽限期内登录会自动取消（见 loginOrRegister）。
- */
 export async function requestAccountDeletion(
   env: Env,
   userId: string,
 ): Promise<void> {
   const now = new Date().toISOString();
+  const user = await env.DB.prepare("SELECT handle FROM users WHERE id = ?")
+    .bind(userId)
+    .first<{ handle: string }>();
   await env.DB.batch([
     env.DB.prepare(
       "UPDATE users SET deleted_at = ?, updated_at = ? WHERE id = ?",
     ).bind(now, now, userId),
     env.DB.prepare("DELETE FROM sessions WHERE user_id = ?").bind(userId),
   ]);
+  if (user) await clearProfileCache(env, user.handle);
 }
 
-/** 真正删掉一个账号，顺带清掉它在 R2 里的头像和头图。 */
 async function purgeUser(
   env: Env,
   user: Pick<UserRow, "id" | "handle">,
@@ -581,7 +583,6 @@ async function purgeUser(
   ]);
 }
 
-/** 定时任务：清理已经超过宽限期的账号。 */
 export async function purgeDeletedAccounts(env: Env): Promise<number> {
   const cutoff = new Date(Date.now() - DELETION_GRACE_MS).toISOString();
   const rows = await env.DB.prepare(

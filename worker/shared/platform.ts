@@ -2,31 +2,69 @@ import type { Job } from "./jobs";
 
 /**
  * 绑定类型由 `pnpm types` 根据 wrangler.toml 生成（worker/worker-configuration.d.ts）。
- * 这里只补上生成结果表达不了的部分：哪些绑定在本地可能没有、队列消息的形状、
- * 以及不写在 wrangler.toml 里的变量。
+ * 这里补上可选绑定、队列消息形状以及本地开发变量。
  */
 type GeneratedEnv = Omit<
   Cloudflare.Env,
-  "ASSETS" | "JOBS" | "READ_LIMITER" | "SEARCH_LIMITER" | "FUCKXTER_ORIGINS"
+  | "ASSETS"
+  | "JOBS"
+  | "READ_LIMITER"
+  | "SEARCH_LIMITER"
+  | "WRITE_LIMITER"
+  | "VIEW_LIMITER"
+  | "UPLOAD_LIMITER"
+  | "FUCKXTER_ORIGINS"
+  | "FUCKXTER_API_ORIGIN"
+  | "MAIL_FROM"
 >;
+
+export interface MailPayload {
+  to: string;
+  subject: string;
+  text: string;
+  html: string;
+}
 
 export interface Env extends GeneratedEnv {
   ASSETS?: Fetcher;
   JOBS: Queue<Job>;
-  /** 读接口限流。没配绑定时不限流。 */
   READ_LIMITER?: RateLimit;
   SEARCH_LIMITER?: RateLimit;
+  WRITE_LIMITER?: RateLimit;
+  VIEW_LIMITER?: RateLimit;
+  UPLOAD_LIMITER?: RateLimit;
   FUCKXTER_ORIGINS: string;
+  FUCKXTER_API_ORIGIN?: string;
+  MAIL_FROM?: string;
+  RESEND_API_KEY?: string;
+  /** 仅测试注入用：拦截发信而不请求外部 Resend API。 */
+  MAIL_SENDER?: (payload: MailPayload) => Promise<void>;
   FUCKXTER_DEV?: string;
   FUCKXTER_DEV_ASSET_ORIGIN?: string;
-  /** 可选：加密 TOTP 密钥的主密钥。不配就用 D1 里自动生成的那把。 */
+  /** 可选：加密 TOTP 与 S3 密钥的主密钥。不配则使用 D1 中自动生成的密钥。 */
   FUCKXTER_SECRET?: string;
+}
+
+export function resolveApiOrigin(env: Env, url?: URL): string {
+  const configured = env.FUCKXTER_API_ORIGIN?.trim().replace(/\/+$/, "");
+  if (configured) {
+    if (
+      url &&
+      (url.hostname === "localhost" ||
+        url.hostname === "127.0.0.1" ||
+        url.hostname.endsWith(".localhost"))
+    ) {
+      return url.origin;
+    }
+    return configured;
+  }
+  return url ? url.origin : "";
 }
 
 export interface UserRow {
   id: string;
-  credential_id: string;
   handle: string;
+  handle_key: string;
   email: string;
   password_hash: string;
   password_salt: string;
@@ -38,7 +76,6 @@ export interface UserRow {
   birthday: string;
   avatar_media_id: string | null;
   avatar_key: string | null;
-  /** 私信权限：everyone | mutual | nobody */
   dm_policy: string;
   totp_secret: string | null;
   pending_totp_secret: string | null;

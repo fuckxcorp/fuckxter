@@ -1,10 +1,10 @@
+import type { Notification, NotificationType } from "../../shared/contracts";
 import { buildAvatarUrl } from "../accounts/avatar";
-import { HttpError } from "../shared/http";
-import type { Env } from "../shared/platform";
 import { randomID } from "../shared/crypto";
+import { decodePairCursor, encodeCursor } from "../shared/cursor";
+import type { Env } from "../shared/platform";
 
-export type NotificationType =
-  "reply" | "like" | "repost" | "follow" | "system";
+export type { NotificationType };
 
 export interface NotificationInput {
   recipientId: string;
@@ -37,33 +37,7 @@ interface NotificationRow {
   comment_text: string | null;
 }
 
-function encodeCursor(createdAt: string, id: string): string {
-  return btoa(JSON.stringify([createdAt, id]))
-    .replace(/\+/g, "-")
-    .replace(/\//g, "_")
-    .replace(/=+$/, "");
-}
-
-function decodeCursor(cursor: string): [string, string] {
-  try {
-    const padded = cursor.replace(/-/g, "+").replace(/_/g, "/");
-    const value = JSON.parse(
-      atob(padded.padEnd(Math.ceil(padded.length / 4) * 4, "=")),
-    ) as unknown;
-    if (
-      !Array.isArray(value) ||
-      typeof value[0] !== "string" ||
-      typeof value[1] !== "string"
-    ) {
-      throw new Error("invalid cursor");
-    }
-    return [value[0], value[1]];
-  } catch {
-    throw new HttpError(400, "INVALID_CURSOR", "分页游标无效。");
-  }
-}
-
-function publicNotification(row: NotificationRow) {
+function publicNotification(row: NotificationRow): Notification {
   let data: Record<string, unknown> = {};
   try {
     data = JSON.parse(row.data_json) as Record<string, unknown>;
@@ -152,7 +126,7 @@ export async function getNotifications(
   const conditions = ["n.recipient_id = ?"];
 
   if (cursor) {
-    const [createdAt, id] = decodeCursor(cursor);
+    const [createdAt, id] = decodePairCursor(cursor);
     conditions.push("(n.created_at < ? OR (n.created_at = ? AND n.id < ?))");
     params.push(createdAt, createdAt, id);
   }
