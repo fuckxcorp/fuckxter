@@ -293,9 +293,22 @@ export function setMediaImage(
   image.referrerPolicy = "no-referrer";
 }
 
+export function applyComicMediaLayout(
+  list: HTMLElement,
+  count: number,
+  carousel = false,
+): void {
+  if (carousel || count <= 2) return;
+  list.classList.add("is-comic");
+  list.dataset.comicCount =
+    count === 3 || count === 4 || count === 9 ? String(count) : "many";
+}
+
 export function postMedia(post: Post, carousel = false): HTMLElement {
   const list = el("div", "media-list");
-  if ((post.media?.length ?? 0) > 3) list.classList.add("is-scrollable");
+  const count = post.media?.length ?? 0;
+  if (carousel && count > 3) list.classList.add("is-scrollable");
+  applyComicMediaLayout(list, count, carousel);
   for (const media of post.media ?? []) {
     const node = el("div", media.hdr ? "media is-hdr" : "media");
     const image = el("img", "media-image");

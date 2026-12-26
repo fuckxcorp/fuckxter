@@ -126,7 +126,7 @@ function renderSide(post: Post, origin: string, locale: string): string {
     `<dl class="post-info-rows"><dt>${t("发布时间")}</dt><dd>${escapeHtml(formatTime(post.createdAt, locale))}</dd><dt>${t("帖子 ID")}</dt><dd>${escapeHtml(post.id)}</dd><dt>${t("正文字数")}</dt><dd>${[...post.text].length}${t("字")}</dd><dt>${t("互动数据")}</dt><dd>${post.stats.replies} ${t("回帖")} · ${post.stats.reposts} ${t("转发")} · ${post.stats.likes} ${t("喜欢")} · ${post.stats.views}${t("次浏览")}</dd></dl>`,
     `</section>`,
     `<section class="post-controls shard" data-shard="${postShard(`${post.id}:controls`)}"><h4 class="post-controls-title">${t("互动")}</h4><div class="post-control-actions">${action("reply", "回帖", post.stats.replies)}${action("repost", "转发", post.stats.reposts)}${action("like", "喜欢", post.stats.likes)}${action("share", "分享")}</div></section>`,
-    `<section class="hot-posts shard" data-shard="${postShard(`${post.id}:hot`)}"><h4 class="hot-title">${t("热门帖子")}</h4><p class="hot-hint">${t("按浏览热度排序")}</p><div class="hot-list"><div class="status">${t("正在加载…")}</div></div></section>`,
+    `<section class="author-posts shard" data-shard="${postShard(`${post.id}:author-posts`)}"><div class="author-posts-head"><div class="author-posts-heading"><h4 class="author-posts-title">${t("作者近期帖子")}</h4><p class="author-posts-hint">@${escapeHtml(post.author.handle)}</p></div><a class="author-posts-more" href="/user/${encodeURIComponent(post.author.handle)}">${t("查看主页")}</a></div><div class="author-posts-list"><div class="status">${t("正在加载…")}</div></div></section>`,
   ].join("");
 }
 

@@ -84,6 +84,9 @@ export function mountAccountControls(
   const languageSubmenu = accountMenu.querySelector<HTMLElement>(
     "[data-role=language-submenu]",
   )!;
+  const closeBtn = accountMenu.querySelector<HTMLButtonElement>(
+    "[data-role=account-close]",
+  );
   const syncLanguageMenu = () => {
     for (const item of languageSubmenu.querySelectorAll<HTMLElement>(
       "[data-language-choice]",
@@ -200,9 +203,14 @@ export function mountAccountControls(
     document.removeEventListener("keydown", onMenuKeydown, true);
   };
   const onDocClick = (event: MouseEvent) => {
-    if (accountWrap.contains(event.target as Node)) return;
-    event.preventDefault();
-    event.stopImmediatePropagation();
+    const target = event.target as Node | null;
+    if (accountWrap.contains(target)) return;
+    const clickedTab =
+      target instanceof Element && Boolean(target.closest(".topbar .tabs"));
+    if (!clickedTab) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }
     closeAccountMenu();
   };
   const onMenuKeydown = (event: KeyboardEvent) => {
@@ -253,6 +261,11 @@ export function mountAccountControls(
     }
   });
 
+  closeBtn?.addEventListener("click", () => {
+    closeAccountMenu();
+    accountBtn.focus({ preventScroll: true });
+  });
+
   languageTrigger.addEventListener("click", () => {
     const open = !isPanelOpen(languageSubmenu);
     if (open) {
@@ -296,6 +309,9 @@ export function mountAccountControls(
       } else if (open.dataset.accountOpen === "saved" && account) {
         closeAccountMenu();
         navigate("/saved");
+      } else if (open.dataset.accountOpen === "personalization") {
+        closeAccountMenu();
+        navigate("/settings/personalization");
       } else if (open.dataset.accountOpen === "settings") {
         closeAccountMenu();
         navigate(account ? "/settings/profile" : "/settings/personalization");

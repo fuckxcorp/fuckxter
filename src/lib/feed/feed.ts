@@ -5,7 +5,7 @@ import {
   saveAccountDraft,
   draftKey,
 } from "./draft";
-import { preloadPost } from "./post-request";
+import { preloadPost, preloadUser } from "./post-request";
 import { confirmTranslated, t } from "../i18n";
 import { navigate } from "astro:transitions/client";
 import {
@@ -59,6 +59,78 @@ const MAX_CHARS = MAX_POST_CHARS;
 const MAX_MEDIA = MAX_POST_MEDIA;
 
 const COLUMN_STORAGE_KEY = "fk_columns";
+const FEED_CACHE_TTL = 5 * 60_000;
+
+interface CachedFeedPage {
+  savedAt: number;
+  page: {
+    tab: FeedTab;
+    posts: Post[];
+    nextCursor: string | null;
+  };
+}
+
+const memoryFeedCache = new Map<string, CachedFeedPage>();
+
+function feedCacheKey(tab: FeedTab): string {
+  const handle = getAccount()?.profile.handle ?? "guest";
+  return `fk-feed-v1:${handle}:${tab}`;
+}
+
+function readCachedFeed(tab: FeedTab): CachedFeedPage["page"] | null {
+  const key = feedCacheKey(tab);
+  const inMem = memoryFeedCache.get(key);
+  if (inMem && Date.now() - inMem.savedAt < FEED_CACHE_TTL) {
+    return inMem.page;
+  }
+  try {
+    const raw = sessionStorage.getItem(key);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as CachedFeedPage;
+    if (
+      !parsed?.savedAt ||
+      Date.now() - parsed.savedAt >= FEED_CACHE_TTL ||
+      !Array.isArray(parsed.page?.posts)
+    ) {
+      sessionStorage.removeItem(key);
+      return null;
+    }
+    memoryFeedCache.set(key, parsed);
+    return parsed.page;
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedFeed(
+  tab: FeedTab,
+  page: { tab: FeedTab; posts: Post[]; nextCursor: string | null },
+): void {
+  const key = feedCacheKey(tab);
+  const entry: CachedFeedPage = { savedAt: Date.now(), page };
+  memoryFeedCache.set(key, entry);
+  try {
+    sessionStorage.setItem(key, JSON.stringify(entry));
+  } catch {}
+}
+
+function invalidateFeedCache(): void {
+  memoryFeedCache.clear();
+  try {
+    for (const tab of ["foryou", "latest", "following"] as const) {
+      sessionStorage.removeItem(feedCacheKey(tab));
+    }
+  } catch {}
+}
+
+function feedSignature(posts: Post[]): string {
+  return posts
+    .map(
+      (p) =>
+        `${p.id}:${p.stats.likes}:${p.stats.replies}:${p.stats.reposts}:${p.text.length}`,
+    )
+    .join("|");
+}
 
 const COLUMN_QUERIES: [string, number][] = [
   ["(min-width: 2200px)", 4],
@@ -721,10 +793,19 @@ export function mountFeed(container: HTMLElement): FeedControls {
 
   const addPosts = (posts: Post[]): void => {
     ensureLayout();
+    const isInitialBatch = orderedPosts.length === 0;
     const nodes = posts
       .filter((post) => !postsById.has(post.id))
-      .map((post) => {
+      .map((post, index) => {
         const node = renderPost(post, true, true);
+        // 首屏前两条带图帖优先加载封面图，直接拉高 LCP 而不改任何布局与视觉
+        if (isInitialBatch && index < 2) {
+          const hero = node.querySelector<HTMLImageElement>(".media-image");
+          if (hero) {
+            hero.loading = "eager";
+            hero.fetchPriority = "high";
+          }
+        }
         postsById.set(post.id, post);
         orderedPosts.push(node);
         viewObserver.observe(node);
@@ -955,13 +1036,54 @@ export function mountFeed(container: HTMLElement): FeedControls {
         feed.append(statusRow("登录后才能查看关注的人的帖子。"));
         return;
       }
+      const cached = replace ? readCachedFeed(state.tab) : null;
+      let paintedFromCache = false;
+      let cachedSig = "";
+      if (replace && cached && cached.posts.length > 0) {
+        if (transition) {
+          feed.classList.add("is-switching");
+          await animatePosts(false);
+          if (seq !== state.seq) return;
+        }
+        resetFeed();
+        clearFeedMotion();
+        if (transition) feed.classList.add("is-switching");
+        addPosts(cached.posts);
+        state.cursor = cached.nextCursor;
+        state.done = cached.nextCursor === null;
+        renderedTab = state.tab;
+        renderedCursor = state.cursor;
+        renderedDone = state.done;
+        paintedFromCache = true;
+        cachedSig = feedSignature(cached.posts);
+        dismissHomeSplash();
+        void animatePosts(true, false, orderedPosts);
+      }
+
       const page = await getTimeline(
         state.tab,
         replace ? null : state.cursor,
         controller.signal,
       );
       if (seq !== state.seq) return;
-      if (transition) {
+      if (replace) {
+        writeCachedFeed(state.tab, page);
+        if (paintedFromCache && feedSignature(page.posts) === cachedSig) {
+          state.cursor = page.nextCursor;
+          state.done = page.nextCursor === null;
+          renderedCursor = state.cursor;
+          renderedDone = state.done;
+          if (state.done && !feed.querySelector(".status")) {
+            feed.append(statusRow("你已看完全部内容"));
+          } else if (!state.done && sentinelReached()) {
+            window.setTimeout(() => {
+              if (seq === state.seq) loadPage(false);
+            }, 0);
+          }
+          return;
+        }
+      }
+      if (transition && !paintedFromCache) {
         feed.classList.add("is-switching");
         await animatePosts(false);
         if (seq !== state.seq) return;
@@ -969,7 +1091,7 @@ export function mountFeed(container: HTMLElement): FeedControls {
       if (replace) {
         resetFeed();
         clearFeedMotion();
-        if (transition) feed.classList.add("is-switching");
+        if (transition && !paintedFromCache) feed.classList.add("is-switching");
       }
       const previousCount = orderedPosts.length;
       addPosts(page.posts);
@@ -978,7 +1100,9 @@ export function mountFeed(container: HTMLElement): FeedControls {
       renderedTab = state.tab;
       renderedCursor = state.cursor;
       renderedDone = state.done;
-      await animatePosts(true, false, orderedPosts.slice(previousCount));
+      if (!paintedFromCache) {
+        await animatePosts(true, false, orderedPosts.slice(previousCount));
+      }
       if (seq !== state.seq) return;
       if (state.done && orderedPosts.length === 0) {
         feed.append(
@@ -996,7 +1120,7 @@ export function mountFeed(container: HTMLElement): FeedControls {
         }, 0);
       }
     } catch {
-      if (seq === state.seq) {
+      if (seq === state.seq && orderedPosts.length === 0) {
         if (transition) await animatePosts(true, true);
         if (seq === state.seq) renderError(() => loadPage(replace, transition));
       }
@@ -1170,6 +1294,33 @@ export function mountFeed(container: HTMLElement): FeedControls {
       count > 0 ? fmtCount(count) : "";
   };
 
+  // 指针按下瞬间提前预热帖子详情、回帖与作者资料，把点击抬起+离场动画的 200ms 用来跑完网络往返
+  feed.addEventListener(
+    "pointerdown",
+    (event) => {
+      if (event.button !== 0) return;
+      const target = event.target as HTMLElement;
+      const avatarLink = target.closest<HTMLElement>(".avatar-link");
+      if (avatarLink?.dataset.handle) {
+        preloadUser(avatarLink.dataset.handle);
+        return;
+      }
+      const mention = target.closest<HTMLAnchorElement>(
+        ".inline-link[data-mention]",
+      );
+      if (mention?.dataset.mention) {
+        preloadUser(mention.dataset.mention);
+        return;
+      }
+      if (target.closest("button, input, textarea, .media-carousel")) return;
+      const article = target.closest<HTMLElement>(".post");
+      const id = article?.dataset.postId;
+      const post = id ? postsById.get(id) : undefined;
+      if (post) preloadPost(post);
+    },
+    { passive: true },
+  );
+
   feed.addEventListener("click", async (event) => {
     if (feed.classList.contains("is-switching")) {
       event.preventDefault();
@@ -1310,12 +1461,14 @@ export function mountFeed(container: HTMLElement): FeedControls {
           const result = await toggleLike(id, willActive);
           serverCount = result.likes;
           serverActive = result.liked;
+          invalidateFeedCache();
         } else {
           const result = await toggleRepost(id, willActive);
           serverCount = result.reposts;
           serverActive = result.reposted;
           resultPost = result.post;
           resultThreadId = result.threadId;
+          invalidateFeedCache();
         }
         button.dataset.count = String(serverCount);
         setCount(button, serverCount);
@@ -1389,6 +1542,7 @@ export function mountFeed(container: HTMLElement): FeedControls {
       button.disabled = true;
       try {
         await deletePost(post.id);
+        invalidateFeedCache();
         postsById.delete(post.id);
         for (const node of orderedPosts.filter(
           (node) => node.dataset.postId === post.id,
@@ -1597,6 +1751,7 @@ export function mountFeed(container: HTMLElement): FeedControls {
       resetComposer();
       window.scrollTo({ top: 0 });
       if (created) {
+        invalidateFeedCache();
         addPostAtStart(created);
       } else {
         // 编辑已有帖子仍以服务端结果更新当前列表。

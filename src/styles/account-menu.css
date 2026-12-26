@@ -1,307 +1,869 @@
-.account-aura {
-  display: contents;
-  --aura-ink: 0 0 0;
-  --aura-colors:
-    rgb(var(--aura-ink) / 95%), rgb(var(--aura-ink) / 60%),
-    rgb(var(--aura-ink) / 32%), rgb(var(--aura-ink) / 75%),
-    rgb(var(--aura-ink) / 45%), rgb(var(--aura-ink) / 95%);
-}
-[data-theme="dark"] .account-aura {
-  --aura-ink: 255 255 255;
-}
-.account-aura > span {
+/* 輕微背景壓暗層，位於頂欄 (z-index: 80) 下方，讓頂部三個讓位 Tab 保持清晰銳利 */
+.account-scrim {
   position: fixed;
-  pointer-events: none;
+  inset: 0;
+  z-index: 75;
+  background: rgb(0 0 0 / 26%);
   opacity: 0;
   visibility: hidden;
+  pointer-events: none;
   transition:
-    opacity 280ms ease,
-    visibility 0s 280ms;
+    opacity 200ms ease,
+    visibility 0s 200ms;
 }
-.account-aura.is-open > span {
+
+[data-theme="dark"] .account-scrim {
+  background: rgb(0 0 0 / 48%);
+}
+
+.account-scrim.is-open {
+  opacity: 1;
   visibility: visible;
+  pointer-events: auto;
   transition:
-    opacity 440ms ease,
+    opacity 240ms ease,
     visibility 0s;
 }
-.account-aura-veil {
-  inset: 0;
-  z-index: 79;
-  background: rgb(15 23 42 / 36%);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+
+.account-btn {
+  z-index: 91;
 }
-[data-theme="dark"] .account-aura-veil {
-  background: rgb(4 5 10 / 57%);
-}
-.account-aura.is-open .account-aura-veil {
-  opacity: 1;
-  pointer-events: auto;
-}
-.account-aura-sweep {
-  z-index: 94;
-  top: calc(var(--aura-origin-y) - 30vh);
-  right: -18vw;
-  width: 90vw;
-  height: 85vh;
-  border-radius: 50%;
-  background: conic-gradient(from 210deg, var(--aura-colors));
-  filter: blur(65px);
-  mix-blend-mode: soft-light;
-  mask-image: radial-gradient(ellipse, #000 30%, transparent 72%);
-}
-.account-aura .account-aura-sweep {
-  transition: visibility 0s 180ms;
-}
-.account-aura.is-open .account-aura-sweep {
-  transition: none;
-}
-[data-theme="light"] .account-aura-sweep {
-  mix-blend-mode: multiply;
-  filter: blur(65px);
-}
-[data-theme="dark"] .account-aura-sweep {
-  mix-blend-mode: screen;
-}
-@property --glow-angle {
-  syntax: "<angle>";
-  inherits: false;
-  initial-value: 0deg;
-}
-.account-aura-frame {
-  z-index: 95;
-  inset: 0;
-  overflow: hidden;
-  contain: paint;
-  border-radius: 24px;
-}
-/* Paint the combined rim and soft falloff only along the four narrow edges. */
-.account-aura-light {
-  position: absolute;
-  background: conic-gradient(from var(--glow-angle), var(--aura-colors));
-  background-size: 100vw 100dvh;
-  background-repeat: no-repeat;
-  mask-image: linear-gradient(
-    var(--edge-direction),
-    rgb(0 0 0 / 95%) 0,
-    rgb(0 0 0 / 80%) 1.75px,
-    rgb(0 0 0 / 58%) 3px,
-    rgb(0 0 0 / 48%) 7px,
-    rgb(0 0 0 / 38%) 12px,
-    rgb(0 0 0 / 25%) 20px,
-    rgb(0 0 0 / 10%) 32px,
-    transparent 48px
-  );
-  animation: account-light-flow 8s linear infinite paused;
-}
-.account-aura-light[data-edge="top"] {
-  --edge-direction: to bottom;
-  inset: 0 0 auto;
-  height: 48px;
-  background-position: left top;
-}
-.account-aura-light[data-edge="right"] {
-  --edge-direction: to left;
-  inset: 0 0 0 auto;
-  width: 48px;
-  background-position: right top;
-}
-.account-aura-light[data-edge="bottom"] {
-  --edge-direction: to top;
-  inset: auto 0 0;
-  height: 48px;
-  background-position: left bottom;
-}
-.account-aura-light[data-edge="left"] {
-  --edge-direction: to right;
-  inset: 0 auto 0 0;
-  width: 48px;
-  background-position: left top;
-}
-.account-aura.is-open .account-aura-frame {
-  opacity: 1;
-  transition-delay: 140ms, 0s;
-}
-.account-aura.is-open .account-aura-light {
-  animation-play-state: running;
-}
-.account-aura.is-suspended .account-aura-light {
-  animation-play-state: paused;
-}
-@keyframes account-light-flow {
-  to {
-    --glow-angle: 360deg;
-  }
-}
-html.menu-open .topbar > :not(.account) {
-  filter: blur(5px);
+
+html.menu-open .account-btn {
   pointer-events: none;
 }
+
+/* 整個右側非線性彈出的上寬下窄梯形頭像菜單 */
 .account-menu.menu {
-  --menu-text: var(--color-text-strong);
-  --menu-muted: var(--color-text-muted);
-  --menu-select: var(--color-bg);
-  --menu-select-text: var(--color-text-strong);
-  --menu-soft: color-mix(in srgb, var(--color-bg) 60%, transparent);
-  --menu-line: var(--color-border);
+  --drawer-width: min(376px, 88vw);
+  --drawer-slant: 92px;
+  --avatar-slant: 9px;
+
+  /* 淺色模式：深黑底白字＋Logo 同款深海藍點綴 */
+  --drawer-bg: #0f1115;
+  --drawer-edge: rgb(255 255 255 / 14%);
+  --drawer-shadow: -20px 0 48px rgb(0 0 0 / 34%);
+  --menu-surface: var(--drawer-bg);
+  --menu-text: #ffffff;
+  --menu-muted: rgb(255 255 255 / 62%);
+  --menu-soft: rgb(255 255 255 / 12%);
+  --menu-line: rgb(255 255 255 / 14%);
+  --menu-select: #ffffff;
+  --menu-select-text: #0f1115;
+  --p-ink: #0f1115;
+  --p-accent: #004c9e;
+  --p-accent-deep: #003d84;
+
   position: fixed;
-  top: calc(var(--topbar-height) + 18px);
-  right: max(30px, env(safe-area-inset-right));
-  width: min(290px, calc(100vw - 48px));
-  height: auto;
-  max-height: calc(
-    100dvh - var(--topbar-height) - 42px - env(safe-area-inset-bottom)
-  );
-  padding: 4px 10px 12px;
-  overflow: visible;
-  background: var(--color-bg);
-  border: 1px solid var(--color-border);
-  border-radius: 22px;
-  box-shadow: 0 16px 48px rgb(0 0 0 / 20%);
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 90;
+  isolation: isolate;
+  width: var(--drawer-width);
+  height: 100dvh;
+  max-height: 100dvh;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
   color: var(--menu-text);
+  overflow: visible;
   filter: none;
   animation: none;
 }
-.account-menu.menu:not([hidden]) {
-  filter: none;
+
+/* 深色模式：深灰底白字 */
+[data-theme="dark"] .account-menu.menu {
+  --drawer-bg: #23262d;
+  --drawer-edge: rgb(255 255 255 / 14%);
+  --drawer-shadow: -22px 0 56px rgb(0 0 0 / 62%);
+  --menu-surface: var(--drawer-bg);
+  --menu-text: #f8fafc;
+  --menu-muted: rgb(248 250 252 / 62%);
+  --menu-soft: rgb(248 250 252 / 10%);
+  --menu-line: rgb(248 250 252 / 14%);
+  --menu-select: #f8fafc;
+  --menu-select-text: #17191f;
+  --p-ink: #14171d;
 }
+
 .account-menu.menu:not([hidden]),
-.account-menu.menu:not([hidden])::before,
-.account-menu.menu:not([hidden]) > * {
+.account-menu.menu.is-closing {
+  filter: none;
   animation: none;
 }
+
+.account-menu.menu:not([hidden])::before,
+.account-menu.menu:not([hidden]) > *,
+.account-menu.menu.is-closing::before,
+.account-menu.menu.is-closing > * {
+  animation: none;
+}
+
 .account-menu.menu::before {
   display: none;
 }
-.account-menu.menu > [data-role][hidden] {
+
+.account-drawer-shell {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  filter: drop-shadow(var(--drawer-shadow));
+}
+
+.account-drawer-surface {
+  position: absolute;
+  inset: 0;
+  background: var(--drawer-bg);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, var(--drawer-slant) 100%);
+  will-change: clip-path;
+}
+
+.account-drawer-surface::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to right, var(--drawer-edge) 0, transparent 2px);
+  pointer-events: none;
+}
+
+.account-drawer-close {
+  position: absolute;
+  top: 10px;
+  right: max(12px, env(safe-area-inset-right));
+  z-index: 12;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--menu-muted);
+  cursor: pointer;
+  transition:
+    background 140ms ease,
+    color 140ms ease,
+    transform 150ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.account-drawer-close:hover,
+.account-drawer-close:focus-visible {
+  background: var(--p-accent-deep);
+  color: #ffffff;
+  transform: skewX(-10deg) scale(1.06);
+  outline: none;
+}
+
+.account-drawer-close:focus-visible {
+  outline: 2px solid #ffffff;
+  outline-offset: 1px;
+}
+
+.account-drawer-inner {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: 0 0 max(24px, env(safe-area-inset-bottom)) 0;
+  overflow: visible;
+}
+
+.account-drawer-inner > [data-role][hidden] {
   display: none;
 }
+
+.account-menu .p-menu-stack {
+  display: flex;
+  flex-direction: column;
+  overflow: visible;
+}
+
+/* 融入菜單左上角的頭像展示區：與首頁頂欄頭像等高且同款滿版斜切漸隱樣式 */
+.account-menu .menu-user {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  height: var(--topbar-height);
+  margin: 0 0 18px;
+  padding: 0 56px 0 0;
+  border: 0;
+  border-bottom: 1px solid var(--menu-line);
+  border-radius: 0;
+  background: transparent;
+  color: var(--menu-text);
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  transition: background 150ms ease;
+}
+
+.account-menu .menu-user:hover,
+.account-menu .menu-user:focus-visible {
+  background: rgb(255 255 255 / 6%);
+  outline: none;
+}
+
+.account-menu .menu-user:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--color-accent);
+}
+
+.account-menu .menu-user-avatar {
+  position: relative;
+  flex: none;
+  display: block;
+  width: 78px;
+  height: 100%;
+  aspect-ratio: auto;
+  border-radius: 0;
+  background: var(--drawer-bg);
+  background-size: auto;
+  animation: none;
+  box-shadow: none;
+  overflow: hidden;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, var(--avatar-slant) 100%);
+  -webkit-mask-image: linear-gradient(to left, transparent 0%, #000 45%);
+  mask-image: linear-gradient(to left, transparent 0%, #000 45%);
+}
+
+.account-menu .menu-user-avatar .account-image {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  object-fit: cover;
+  object-position: center 18%;
+  transform: scale(1.28);
+  transform-origin: center 18%;
+}
+
+.account-menu .menu-user-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.account-menu .menu-user-meta strong {
+  color: var(--menu-text);
+  font-size: 0.98rem;
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+}
+
+.account-menu .menu-user-meta small {
+  color: var(--menu-muted);
+  font-size: 0.78rem;
+  line-height: 1.2;
+}
+
+/* 訪客狀態下左上角圖示與標題同樣貼齊梯形頂欄高度 */
+.account-menu .menu-guest-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: var(--topbar-height);
+  margin: 0 0 18px;
+  padding: 0 56px 0 16px;
+  border-bottom: 1px solid var(--menu-line);
+}
+
+.account-menu .menu-guest-badge {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  background: none;
+  color: var(--menu-text);
+  flex: none;
+}
+
 .account-menu .menu-title {
-  padding: 4px 12px 12px;
+  padding: 0;
+  color: var(--menu-text);
+  font-size: 0.98rem;
+  font-weight: 800;
   letter-spacing: 0;
 }
-.account-menu :is(.menu-user, .menu-item) {
-  min-height: 51px;
-  gap: 14px;
-  padding: 5px 10px;
-  border: 0;
-  border-radius: 16px;
-  font-size: 1rem;
-  font-weight: 650;
-  transform-origin: right top;
+
+/* =====================================================================
+   Persona 動態字體海報菜單（無圖示、錯落傾角緊密堆疊、雙層斜切刀鋒高亮）
+   ===================================================================== */
+
+.account-menu .menu-row {
+  position: relative;
+  z-index: 2;
+  overflow: visible;
 }
+
+.account-menu
+  .menu-row:has(
+    > .p-menu-item:is(:hover, :focus-visible, [aria-expanded="true"])
+  ),
+.account-menu .menu-row:has(.submenu:not([hidden])) {
+  z-index: 10;
+}
+
+.account-menu .p-menu-item {
+  position: relative;
+  z-index: 1;
+  isolation: auto;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  width: 100%;
+  min-height: 52px;
+  margin-top: -2px;
+  padding: 2px max(18px, env(safe-area-inset-right)) 2px
+    calc(var(--row-slant-pad, 26px) + 18px + var(--p-shift, 0px));
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--menu-text);
+  text-decoration: none;
+  overflow: visible;
+  transform-origin: right center;
+}
+
+.account-menu .p-menu-stack > .p-menu-item:first-of-type {
+  margin-top: 4px;
+}
+
+.account-menu .menu-row > .p-menu-item {
+  padding-left: calc(var(--row-slant-pad, 48px) + 18px + var(--p-shift, 0px));
+}
+
+/* 關閉 global.css 的舊膠囊背景，改由 .p-item-stage 繪製雙層銳利刀鋒 */
+.account-menu .p-menu-item::before {
+  display: none;
+}
+
+.account-menu .p-menu-item:is(:hover, :focus-visible, [aria-expanded="true"]) {
+  z-index: 8;
+  color: var(--menu-text);
+  outline: none;
+}
+
+/* 逐列編排錯落角度與橫向韻律，形成流動的海報字體塔 */
+.account-menu .p-pose-1 {
+  --p-rot: -6.5deg;
+  --p-shift: 8px;
+  --p-scale: 1.04;
+}
+
+.account-menu .p-pose-2 {
+  --p-rot: -2.2deg;
+  --p-shift: 22px;
+  --p-scale: 0.98;
+}
+
+.account-menu .p-pose-3 {
+  --p-rot: -7.2deg;
+  --p-shift: 4px;
+  --p-scale: 1.03;
+}
+
+.account-menu .p-pose-4 {
+  --p-rot: 2.4deg;
+  --p-shift: 24px;
+  --p-scale: 0.99;
+}
+
+.account-menu .p-pose-5 {
+  --p-rot: -5.4deg;
+  --p-shift: 10px;
+  --p-scale: 1.04;
+}
+
+.account-menu .p-pose-6 {
+  --p-rot: -1.6deg;
+  --p-shift: 2px;
+  --p-scale: 0.97;
+}
+
+.account-menu .p-pose-7 {
+  --p-rot: -6.2deg;
+  --p-shift: 18px;
+  --p-scale: 1.03;
+}
+
+.account-menu .p-pose-8 {
+  --p-rot: 2.8deg;
+  --p-shift: 28px;
+  --p-scale: 0.95;
+}
+
+.account-menu .p-pose-9 {
+  --p-rot: -4.6deg;
+  --p-shift: 12px;
+  --p-scale: 0.92;
+}
+
+.account-menu .p-item-stage {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 3px 10px 3px 6px;
+  transform: rotate(var(--p-rot, -4deg)) skewX(-10deg) scale(var(--p-scale, 1));
+  transform-origin: left center;
+  will-change: transform;
+  transition: transform 160ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* 底層 Logo 藍副刀鋒：針尖破格刺向左下、右側張開銳角，營造 Persona 絲印錯位張力 */
+.account-menu .p-item-stage::before {
+  content: "";
+  position: absolute;
+  inset: -11px -48px -9px -34px;
+  z-index: -2;
+  background: linear-gradient(
+    112deg,
+    var(--p-accent-deep) 0%,
+    var(--p-accent) 100%
+  );
+  clip-path: polygon(0% 96%, 17% 26%, 100% 4%, 89% 86%, 7% 99%);
+  opacity: 0;
+  pointer-events: none;
+  transform: translate3d(-18px, 6px, 0) scaleX(0.28);
+  transform-origin: left center;
+  transition:
+    transform 175ms cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 120ms ease;
+}
+
+/* 主層純白銳角斜片：左下收成針尖、右上極致拉揚，同時完整襯托文字清晰度 */
+.account-menu .p-item-stage::after {
+  content: "";
+  position: absolute;
+  inset: -10px -42px -6px -28px;
+  z-index: -1;
+  background: #ffffff;
+  clip-path: polygon(0% 92%, 15% 18%, 100% 0%, 87% 82%, 4% 96%);
+  opacity: 0;
+  pointer-events: none;
+  transform: translate3d(-14px, 4px, 0) scaleX(0.35);
+  transform-origin: left center;
+  transition:
+    transform 150ms cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 110ms ease;
+}
+
+.account-menu .p-label {
+  position: relative;
+  display: inline-block;
+  font-size: clamp(1.62rem, 4.8vw, 2.08rem);
+  font-weight: 900;
+  line-height: 1.04;
+  letter-spacing: -0.03em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: rgb(242 246 252 / 84%);
+  text-shadow: 2px 3px 0 rgb(0 0 0 / 56%);
+  transition:
+    color 120ms ease,
+    text-shadow 120ms ease;
+}
+
+.account-menu .p-menu-item-danger .p-label {
+  color: rgb(186 208 236 / 74%);
+}
+
+/* 懸停／聚焦／展開：整組動態斜傾放大＋雙層刀鋒橫斬＋文字斜向雙色切割（純黑／Logo 藍） */
+.account-menu
+  .p-menu-item:is(:hover, :focus-visible, [aria-expanded="true"])
+  .p-item-stage {
+  transform: rotate(calc(var(--p-rot, -4deg) - 2.6deg)) skewX(-12deg)
+    scale(1.16) translate3d(-4px, -2px, 0);
+}
+
+.account-menu
+  .p-menu-item:is(:hover, :focus-visible, [aria-expanded="true"])
+  .p-item-stage::before {
+  opacity: 1;
+  transform: translate3d(5px, 4px, 0) scaleX(1);
+}
+
+.account-menu
+  .p-menu-item:is(:hover, :focus-visible, [aria-expanded="true"])
+  .p-item-stage::after {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scaleX(1);
+}
+
+.account-menu
+  .p-menu-item:is(:hover, :focus-visible, [aria-expanded="true"])
+  .p-label {
+  background-image: linear-gradient(
+    164deg,
+    var(--p-ink) 0%,
+    var(--p-ink) 51%,
+    var(--p-accent-deep) 51.6%,
+    var(--p-accent) 100%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  text-shadow: none;
+}
+
+.account-menu .p-menu-item:focus-visible .p-item-stage::before {
+  box-shadow: 0 0 0 2px #ffffff;
+}
+
+/* 未讀數標記：斜切 Logo 藍銳角標籤 */
 .account-menu .notice-menu-item {
   justify-content: flex-start;
 }
-.account-menu .menu-item::before {
-  inset: 2px 0;
-  border-radius: 16px;
-  background: var(--menu-soft);
-  transform: scale(0.95);
+
+.account-menu .notice-menu-item.has-unread .p-label {
+  color: #ffffff;
 }
-.account-menu
-  .menu-item:is(
-    :hover,
-    :focus-visible,
-    [aria-checked="true"],
-    [aria-expanded="true"]
-  )::before {
-  border-radius: 16px;
-  transform: scale(1);
-}
-.account-menu .menu-item:focus-visible,
-.account-menu .menu-user:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 1px;
-}
-.account-menu-icon,
-.account-menu .menu-user-avatar {
-  display: grid;
+
+.account-menu .notice-menu-badge {
+  display: inline-grid;
   place-items: center;
-  flex: none;
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--color-bg) 78%, transparent);
-  color: var(--color-text-strong);
-  box-shadow:
-    0 2px 12px rgb(0 0 0 / 6%),
-    inset 0 0 0 1px rgb(128 128 128 / 10%);
+  min-width: 1.35rem;
+  height: 1.35rem;
+  padding: 0 6px;
+  border-radius: 2px;
+  background: var(--p-accent-deep);
+  color: #ffffff;
+  font-size: 0.72rem;
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: 0;
+  box-shadow: 2px 2px 0 rgb(0 0 0 / 48%);
+  transition:
+    background 130ms ease,
+    color 130ms ease;
 }
-[data-theme="light"] .account-menu-icon {
-  border: 1px solid rgb(0 0 0 / 70%);
-  box-shadow:
-    inset 1.5px 1.5px 2px rgb(0 0 0),
-    inset -1.5px -1.5px 2px rgb(0 0 0 / 80%),
-    inset 0 0 10px rgb(0 0 0 / 25%),
-    0 4px 12px -4px rgb(15 23 42 / 8%);
+
+.account-menu .notice-menu-badge[hidden] {
+  display: none;
 }
-.account-menu .menu-user {
-  margin: 0 0 8px;
-  padding-block: 7px;
+
+.account-menu
+  .p-menu-item:is(:hover, :focus-visible, [aria-expanded="true"])
+  .notice-menu-badge {
+  background: var(--p-ink);
+  color: #ffffff;
+  box-shadow: none;
 }
+
+/* 語言展開箭頭：緊跟字體右側 */
+.account-menu .p-menu-item .menu-arrow {
+  margin-left: 2px;
+  font-size: 0.92rem;
+  font-weight: 900;
+  line-height: 1;
+  color: rgb(255 255 255 / 58%);
+  transition:
+    color 130ms ease,
+    transform 160ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.account-menu
+  .p-menu-item:is(:hover, :focus-visible, [aria-expanded="true"])
+  .menu-arrow {
+  color: var(--p-accent-deep);
+  translate: 0 0;
+}
+
+.account-menu .p-menu-item[aria-expanded="true"] .menu-arrow {
+  transform: rotate(180deg) translateX(2px);
+}
+
+/* 斜切分隔線 */
 .account-menu .menu-sep {
-  margin: 8px 12px;
-  opacity: 0.6;
+  margin: 14px max(20px, env(safe-area-inset-right)) 12px
+    var(--row-slant-pad, 64px);
+  border-top: 2px solid rgb(255 255 255 / 16%);
+  transform: rotate(-3.5deg);
+  transform-origin: left center;
 }
+
+/* =====================================================================
+   斜切語言子菜單：承襲同款斜邊＋Persona 銳利選中刀鋒
+   ===================================================================== */
+
 .account-menu .submenu {
-  right: calc(100% + 18px);
-  padding: 8px;
-  border-radius: 22px;
-  background: var(--color-bg);
-  box-shadow: 0 16px 48px rgb(0 0 0 / 12%);
-  --menu-soft: var(--color-bg-hover);
-  --menu-select: var(--color-bg-hover);
+  --sub-slant: 30px;
+  right: calc(100% - var(--row-slant-pad, 48px) + 18px);
+  min-width: 236px;
+  padding: 10px 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  filter: drop-shadow(-14px 12px 32px rgb(0 0 0 / 36%));
+  color: var(--menu-text);
+  --menu-soft: rgb(255 255 255 / 12%);
+  --menu-select: #ffffff;
 }
+
+[data-theme="dark"] .account-menu .submenu {
+  filter: drop-shadow(-16px 14px 38px rgb(0 0 0 / 60%));
+}
+
 .account-menu .submenu:not([hidden]),
-.account-menu .submenu:not([hidden]) > * {
+.account-menu .submenu:not([hidden]) > *,
+.account-menu .submenu.is-closing,
+.account-menu .submenu.is-closing > * {
   animation: none;
 }
-.account-menu .submenu::before,
+
+.account-menu.menu .submenu::before {
+  content: "";
+  display: block;
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--drawer-bg);
+  clip-path: polygon(
+    0 0,
+    calc(100% - var(--sub-slant)) 0,
+    100% 100%,
+    var(--sub-slant) 100%
+  );
+  filter: none;
+}
+
 .account-menu .submenu::after {
   display: none;
 }
-.account-menu .submenu .menu-item {
-  min-height: 42px;
-  font-size: 0.92rem;
-  font-weight: 550;
-  gap: 9px;
+
+.account-menu .submenu .p-sub-item {
+  position: relative;
+  z-index: 1;
+  isolation: auto;
+  min-height: 38px;
+  margin-top: -2px;
+  padding: 3px var(--sub-right, 26px) 3px var(--sub-left, 26px);
+  border-radius: 0;
+  background: transparent;
+  color: rgb(242 246 252 / 80%);
+  overflow: visible;
 }
-.account-menu .submenu .menu-item::before {
-  background: var(--color-bg-hover);
+
+.account-menu .submenu .p-sub-item::before {
+  display: none;
 }
+
+.account-menu
+  .submenu
+  .p-sub-item:is(:hover, :focus-visible, [aria-checked="true"]) {
+  z-index: 6;
+  color: var(--menu-text);
+  outline: none;
+}
+
+.account-menu .p-sub-pose-1 {
+  --sub-rot: -3.2deg;
+}
+
+.account-menu .p-sub-pose-2 {
+  --sub-rot: -1deg;
+}
+
+.account-menu .p-sub-pose-3 {
+  --sub-rot: -4deg;
+}
+
+.account-menu .p-sub-pose-4 {
+  --sub-rot: 1.4deg;
+}
+
+.account-menu .p-sub-stage {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 2px 10px 2px 6px;
+  transform: rotate(var(--sub-rot, -2deg)) skewX(-9deg);
+  transform-origin: left center;
+  transition: transform 145ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.account-menu .p-sub-stage::before {
+  content: "";
+  position: absolute;
+  inset: -4px -18px -4px -12px;
+  z-index: -2;
+  background: linear-gradient(
+    112deg,
+    var(--p-accent-deep) 0%,
+    var(--p-accent) 100%
+  );
+  clip-path: polygon(0% 92%, 100% 8%, 94% 88%, 8% 100%);
+  opacity: 0;
+  pointer-events: none;
+  transform: translate3d(-10px, 3px, 0) scaleX(0.35);
+  transform-origin: left center;
+  transition:
+    transform 160ms cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 110ms ease;
+}
+
+.account-menu .p-sub-stage::after {
+  content: "";
+  position: absolute;
+  inset: -4px -14px -3px -8px;
+  z-index: -1;
+  background: #ffffff;
+  clip-path: polygon(3% 24%, 100% 0%, 92% 82%, 0% 96%);
+  opacity: 0;
+  pointer-events: none;
+  transform: translate3d(-8px, 2px, 0) scaleX(0.4);
+  transform-origin: left center;
+  transition:
+    transform 140ms cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 100ms ease;
+}
+
+.account-menu .p-sub-label {
+  font-size: 0.98rem;
+  font-weight: 850;
+  line-height: 1.15;
+  letter-spacing: -0.015em;
+  white-space: nowrap;
+  text-shadow: 1px 2px 0 rgb(0 0 0 / 45%);
+}
+
+.account-menu .submenu .menu-check {
+  font-size: 0.85rem;
+  font-weight: 900;
+  color: var(--p-accent);
+}
+
+.account-menu
+  .submenu
+  .p-sub-item:is(:hover, :focus-visible, [aria-checked="true"])
+  .p-sub-stage {
+  transform: rotate(calc(var(--sub-rot, -2deg) - 1.8deg)) skewX(-11deg)
+    scale(1.08);
+}
+
+.account-menu
+  .submenu
+  .p-sub-item:is(:hover, :focus-visible, [aria-checked="true"])
+  .p-sub-stage::before {
+  opacity: 1;
+  transform: translate3d(3px, 3px, 0) scaleX(1);
+}
+
+.account-menu
+  .submenu
+  .p-sub-item:is(:hover, :focus-visible, [aria-checked="true"])
+  .p-sub-stage::after {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scaleX(1);
+}
+
+.account-menu
+  .submenu
+  .p-sub-item:is(:hover, :focus-visible, [aria-checked="true"])
+  .p-sub-label {
+  background-image: linear-gradient(
+    156deg,
+    var(--p-ink) 0%,
+    var(--p-ink) 56%,
+    var(--p-accent-deep) 56.6%,
+    var(--p-accent) 100%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  text-shadow: none;
+}
+
+.account-menu
+  .submenu
+  .p-sub-item:is(:hover, :focus-visible, [aria-checked="true"])
+  .menu-check {
+  color: var(--p-accent-deep);
+}
+
 @media (max-width: 640px) {
   .account-menu.menu {
-    top: calc(var(--topbar-height) + 12px);
-    right: 18px;
-    width: min(290px, calc(100vw - 36px));
-    max-height: calc(
-      100dvh - var(--topbar-height) - 34px - env(safe-area-inset-bottom)
-    );
+    --drawer-width: min(332px, 88vw);
+    --drawer-slant: 56px;
+  }
+
+  .account-drawer-inner {
     overflow-y: auto;
+    overflow-x: hidden;
     overscroll-behavior: contain;
-    scrollbar-width: thin;
+    scrollbar-width: none;
   }
+
+  .account-drawer-inner::-webkit-scrollbar {
+    display: none;
+  }
+
+  .account-menu .menu-user {
+    height: 60px;
+    margin-bottom: 14px;
+  }
+
+  .account-menu .menu-user-avatar {
+    width: 72px;
+  }
+
+  .account-menu .p-menu-item {
+    min-height: 42px;
+    margin-top: -2px;
+  }
+
+  .account-menu .p-label {
+    font-size: 1.42rem;
+  }
+
   .account-menu .submenu {
-    margin: 5px 0 8px;
+    position: static;
+    right: auto;
+    left: auto;
+    top: auto;
+    min-width: 0;
+    margin: 6px 14px 10px var(--row-slant-pad, 40px);
+    padding: 8px 6px;
     border: 0;
-    border-radius: 18px;
+    border-radius: 0;
     box-shadow: none;
-    background: var(--color-bg-subtle);
+    filter: none;
+    background: rgb(255 255 255 / 6%);
+    clip-path: polygon(0 0, 100% 0, 100% 100%, 8px 100%);
   }
-  .account-aura-frame {
-    border-radius: 20px;
+
+  .account-menu .submenu::before {
+    display: none;
+  }
+
+  .account-menu .submenu .p-sub-item {
+    padding: 4px 14px;
   }
 }
+
 @media (prefers-reduced-motion: reduce) {
-  .account-aura > span,
-  .account-aura.is-open > span {
+  .account-scrim,
+  .account-scrim.is-open,
+  .account-menu .p-item-stage,
+  .account-menu .p-item-stage::before,
+  .account-menu .p-item-stage::after,
+  .account-menu .p-sub-stage,
+  .account-menu .p-sub-stage::before,
+  .account-menu .p-sub-stage::after {
     transition: none;
-  }
-  .account-aura .account-aura-light {
-    animation: none;
-  }
-  .account-aura-sweep {
-    display: none;
   }
 }

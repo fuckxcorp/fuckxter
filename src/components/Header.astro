@@ -3,62 +3,34 @@ import Account from "../layouts/Account.astro";
 
 interface Props {
   label?: string;
-  showRefresh?: boolean;
   search?: boolean;
 }
 
-const { label = "← 返回", showRefresh = false, search = false } = Astro.props;
+const { label = "← 返回", search = false } = Astro.props;
 ---
 
 <header class="topbar">
   <a class="brand" href="/" aria-label="返回 FuckXter 首页">
     <img
       class="logo-img logo-light"
-      src="/fuckxter_wh.avif?v=8-wide"
+      src="/fuckxter_wh.avif?v=10-hd"
       alt="FuckXter"
-      width="2174"
-      height="517"
+      width="150"
+      height="78"
       decoding="async"
     />
     <img
       class="logo-img logo-dark"
-      src="/fuckxter_bk.avif?v=8-wide"
+      src="/fuckxter_bk.avif?v=10-hd"
       alt="FuckXter"
-      width="2174"
-      height="517"
+      width="150"
+      height="78"
       decoding="async"
     />
-    <small class="festival-birthday-note">同时也是站长的生日</small>
   </a>
   <button type="button" class="back-btn" data-role="back">
     {label}
   </button>
-  {showRefresh && (
-    <button
-      type="button"
-      class="topbar-icon"
-      data-role="notice-refresh"
-      aria-label="刷新通知"
-      title="刷新通知"
-    >
-      <svg
-        viewBox="0 0 24 24"
-        width="18"
-        height="18"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="1.8"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-        aria-hidden="true"
-      >
-        <path d="M20 6v5h-5" />
-        <path d="M4 18v-5h5" />
-        <path d="M6.1 9a7 7 0 0 1 11.2-2.6L20 9" />
-        <path d="M17.9 15a7 7 0 0 1-11.2 2.6L4 15" />
-      </svg>
-    </button>
-  )}
   {search && (
     <form class="search" action="/" role="search">
       <input

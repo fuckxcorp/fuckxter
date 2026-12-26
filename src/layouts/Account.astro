@@ -1,6 +1,5 @@
 ---
 import { languages } from "../lib/i18n";
-import AccountIcon from "../components/AccountIcon.astro";
 import "../styles/account-menu.css";
 ---
 
@@ -38,155 +37,220 @@ import "../styles/account-menu.css";
   </button>
 
   <div class="menu account-menu" data-role="account-menu" role="menu" hidden>
-    <div data-role="auth-items">
-      <p class="menu-title">登录 FuckXter</p>
-      <button
-        type="button"
-        class="menu-item"
-        role="menuitem"
-        data-auth-open="signin"
-      >
-        <AccountIcon name="signin" />
-        登录 / 注册
-      </button>
-      <button
-        type="button"
-        class="menu-item"
-        role="menuitem"
-        data-account-open="history"
-      >
-        <AccountIcon name="history" />
-        历史
-      </button>
-    </div>
-
-    <div data-role="user-items" hidden>
-      <button
-        type="button"
-        class="menu-user"
-        role="menuitem"
-        data-account-open="profile"
-        aria-label="进入我的主页"
-      >
-        <span class="menu-user-avatar" data-role="menu-avatar"></span>
-        <span class="menu-user-meta">
-          <strong data-role="menu-name"></strong>
-          <small data-role="menu-handle"></small>
-        </span>
-      </button>
-      <button
-        type="button"
-        class="menu-item notice-menu-item"
-        role="menuitem"
-        data-account-open="notice"
-        data-role="notice-menu-item"
-      >
-        <AccountIcon name="notice" />
-        <span>通知</span>
-        <span
-          class="notice-menu-badge"
-          data-role="notice-menu-badge"
-          hidden
-        ></span>
-      </button>
-      <button
-        type="button"
-        class="menu-item"
-        role="menuitem"
-        data-account-open="saved"
-      >
-        <AccountIcon name="saved" />
-        收藏
-      </button>
-      <button
-        type="button"
-        class="menu-item"
-        role="menuitem"
-        data-account-open="history"
-      >
-        <AccountIcon name="history" />
-        历史
-      </button>
-      <button
-        type="button"
-        class="menu-item notice-menu-item"
-        role="menuitem"
-        data-account-open="messages"
-        data-role="message-menu-item"
-      >
-        <AccountIcon name="messages" />
-        <span>私信</span>
-        <span
-          class="notice-menu-badge"
-          data-role="message-menu-badge"
-          hidden
-        ></span>
-      </button>
-    </div>
-    <div class="menu-row">
-      <button
-        type="button"
-        class="menu-item menu-expandable"
-        role="menuitem"
-        aria-expanded="false"
-        aria-haspopup="menu"
-        data-account-open="language"
-      >
-        <AccountIcon name="language" />
-        <span>语言</span>
-        <span class="menu-arrow" aria-hidden="true">
-          ▸
-        </span>
-      </button>
-      <div
-        class="submenu language-submenu"
-        data-role="language-submenu"
-        role="menu"
-        hidden
-      >
-        {languages.map((language) => (
-          <button
-            type="button"
-            class="menu-item"
-            role="menuitemradio"
-            data-language-choice={language.code}
-            data-no-translate
-          >
-            <span class="menu-check">✓</span>
-            <span data-language-label={language.name}>{language.name}</span>
-          </button>
-        ))}
-      </div>
+    <div class="account-drawer-shell" aria-hidden="true">
+      <span class="account-drawer-surface" data-role="drawer-surface"></span>
     </div>
     <button
       type="button"
-      class="menu-item"
-      role="menuitem"
-      data-account-open="settings"
+      class="account-drawer-close"
+      data-role="account-close"
+      aria-label="关闭"
     >
-      <AccountIcon name="settings" />
-      设置
+      <svg
+        viewBox="0 0 24 24"
+        width="18"
+        height="18"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        aria-hidden="true"
+      >
+        <path d="M6 6l12 12M18 6 6 18"></path>
+      </svg>
     </button>
-    <a
-      class="menu-item"
-      role="menuitem"
-      href="https://867678.xyz/docs/fuckxter"
-    >
-      <AccountIcon name="help" />
-      帮助
-    </a>
+    <div class="account-drawer-inner" data-role="drawer-inner">
+      <div class="p-menu-stack" data-role="auth-items">
+        <div class="menu-guest-head">
+          <span class="menu-guest-badge" aria-hidden="true">
+            <svg
+              viewBox="0 0 24 24"
+              width="22"
+              height="22"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <circle cx="12" cy="8" r="4"></circle>
+              <path d="M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5"></path>
+            </svg>
+          </span>
+          <p class="menu-title">登录 FuckXter</p>
+        </div>
+        <button
+          type="button"
+          class="menu-item p-menu-item p-pose-1"
+          role="menuitem"
+          data-auth-open="signin"
+        >
+          <span class="p-item-stage">
+            <span class="p-label">登录 / 注册</span>
+          </span>
+        </button>
+        <button
+          type="button"
+          class="menu-item p-menu-item p-pose-2"
+          role="menuitem"
+          data-account-open="history"
+        >
+          <span class="p-item-stage">
+            <span class="p-label">历史</span>
+          </span>
+        </button>
+      </div>
 
-    <div data-role="signout-items" hidden>
-      <hr class="menu-sep" />
+      <div class="p-menu-stack" data-role="user-items" hidden>
+        <button
+          type="button"
+          class="menu-user"
+          role="menuitem"
+          data-account-open="profile"
+          aria-label="进入我的主页"
+        >
+          <span class="menu-user-avatar" data-role="menu-avatar"></span>
+          <span class="menu-user-meta">
+            <strong data-role="menu-name"></strong>
+            <small data-role="menu-handle"></small>
+          </span>
+        </button>
+        <button
+          type="button"
+          class="menu-item p-menu-item p-pose-1 notice-menu-item"
+          role="menuitem"
+          data-account-open="notice"
+          data-role="notice-menu-item"
+        >
+          <span class="p-item-stage">
+            <span class="p-label">通知</span>
+            <span
+              class="notice-menu-badge"
+              data-role="notice-menu-badge"
+              hidden
+            ></span>
+          </span>
+        </button>
+        <button
+          type="button"
+          class="menu-item p-menu-item p-pose-2"
+          role="menuitem"
+          data-account-open="saved"
+        >
+          <span class="p-item-stage">
+            <span class="p-label">收藏</span>
+          </span>
+        </button>
+        <button
+          type="button"
+          class="menu-item p-menu-item p-pose-3"
+          role="menuitem"
+          data-account-open="history"
+        >
+          <span class="p-item-stage">
+            <span class="p-label">历史</span>
+          </span>
+        </button>
+        <button
+          type="button"
+          class="menu-item p-menu-item p-pose-4 notice-menu-item"
+          role="menuitem"
+          data-account-open="messages"
+          data-role="message-menu-item"
+        >
+          <span class="p-item-stage">
+            <span class="p-label">私信</span>
+            <span
+              class="notice-menu-badge"
+              data-role="message-menu-badge"
+              hidden
+            ></span>
+          </span>
+        </button>
+      </div>
+      <div class="menu-row p-menu-row">
+        <button
+          type="button"
+          class="menu-item p-menu-item p-pose-5 menu-expandable"
+          role="menuitem"
+          aria-expanded="false"
+          aria-haspopup="menu"
+          data-account-open="language"
+        >
+          <span class="p-item-stage">
+            <span class="p-label">语言</span>
+            <span class="menu-arrow" aria-hidden="true">
+              ▸
+            </span>
+          </span>
+        </button>
+        <div
+          class="submenu language-submenu"
+          data-role="language-submenu"
+          role="menu"
+          hidden
+        >
+          {languages.map((language, index) => (
+            <button
+              type="button"
+              class={`menu-item p-sub-item p-sub-pose-${(index % 4) + 1}`}
+              role="menuitemradio"
+              data-language-choice={language.code}
+              data-no-translate
+            >
+              <span class="p-sub-stage">
+                <span class="menu-check">✓</span>
+                <span class="p-sub-label" data-language-label={language.name}>
+                  {language.name}
+                </span>
+              </span>
+            </button>
+          ))}
+        </div>
+      </div>
       <button
         type="button"
-        class="menu-item"
+        class="menu-item p-menu-item p-pose-6"
         role="menuitem"
-        data-account-action="signout"
+        data-account-open="personalization"
       >
-        <AccountIcon name="signout" />
-        注销
+        <span class="p-item-stage">
+          <span class="p-label">个性化</span>
+        </span>
       </button>
+      <button
+        type="button"
+        class="menu-item p-menu-item p-pose-7"
+        role="menuitem"
+        data-account-open="settings"
+      >
+        <span class="p-item-stage">
+          <span class="p-label">设置</span>
+        </span>
+      </button>
+      <a
+        class="menu-item p-menu-item p-pose-8"
+        role="menuitem"
+        href="https://867678.xyz/docs/fuckxter"
+      >
+        <span class="p-item-stage">
+          <span class="p-label">帮助</span>
+        </span>
+      </a>
+
+      <div class="p-menu-stack" data-role="signout-items" hidden>
+        <hr class="menu-sep" />
+        <button
+          type="button"
+          class="menu-item p-menu-item p-menu-item-danger p-pose-9"
+          role="menuitem"
+          data-account-action="signout"
+        >
+          <span class="p-item-stage">
+            <span class="p-label">注销</span>
+          </span>
+        </button>
+      </div>
     </div>
   </div>
 </div>

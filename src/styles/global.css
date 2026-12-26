@@ -157,7 +157,7 @@ body {
   align-items: center;
   gap: 0.6rem;
   flex: none;
-  padding: 0.35rem 0.5rem;
+  padding: 0 0.5rem;
   border-radius: 10px;
   text-decoration: none;
   color: var(--color-text-strong);
@@ -174,14 +174,12 @@ body {
 }
 
 /*
- * 浅色主题顶栏用的是横向字标（深色主题是方形图标），同样 26px 看着会小一号，
- * 所以浅色下单独放大两像素。
- * 注意选择器要限定在顶栏 `.brand` 里：这条规则有 3 个类名，如果不限定，
- * 它会盖掉登录页自己的 `.login-brand-panel .login-logo`（只有 2 个类名），
- * 浅色登录页的大 logo 就会被压成 28px。
+ * 浅色与深色顶栏均使用 FXTeR 字标，主体文字只占画布约 40% 高度，
+ * 放大并通过负下边距让字标视觉居中于顶栏；限定在 `.brand` 内以免覆盖登录页大 logo。
  */
-[data-theme="light"] .brand .logo-img.logo-light {
-  height: 28px;
+.brand .logo-img {
+  height: 72px;
+  margin: 1px 0 -17px;
 }
 
 .logo-dark {
@@ -1137,6 +1135,243 @@ body {
   flex: 0 0 auto;
 }
 
+/* 超過 2 張圖（非首頁輪播）：俐落無邊框斜切留白漫畫分格 */
+.media-list.is-comic {
+  display: block;
+  position: relative;
+  width: 100%;
+  margin-top: 0.75rem;
+  border-radius: 16px;
+  overflow: hidden;
+}
+
+.media-list.is-comic[data-comic-count="3"] {
+  aspect-ratio: 16 / 10;
+}
+
+.media-list.is-comic[data-comic-count="4"] {
+  aspect-ratio: 16 / 11;
+}
+
+.media-list.is-comic[data-comic-count="9"] {
+  aspect-ratio: 10 / 9;
+}
+
+.media-list.is-comic[data-comic-count="3"] > .media,
+.media-list.is-comic[data-comic-count="4"] > .media,
+.media-list.is-comic[data-comic-count="9"] > .media {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  max-width: none;
+  max-height: none;
+  border: 0;
+  border-radius: 0;
+}
+
+.media-list.is-comic[data-comic-count="9"] > .media {
+  inset: auto;
+}
+
+.media-list.is-comic > .media img.media-image {
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  object-fit: cover;
+  transition: transform 240ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.media-list.is-comic > .media:hover img.media-image {
+  transform: scale(1.035);
+}
+
+/* 3 張圖：左側大斜切主格 + 右側上下斜分兩格（統一 8px 斜向留白縫隙） */
+.media-list.is-comic[data-comic-count="3"] > .media:nth-child(1) {
+  clip-path: polygon(0 0, calc(54% - 4px) 0, calc(44% - 4px) 100%, 0 100%);
+}
+
+.media-list.is-comic[data-comic-count="3"] > .media:nth-child(2) {
+  clip-path: polygon(
+    calc(54% + 4px) 0,
+    100% 0,
+    100% calc(46% - 4px),
+    calc(48.7% + 4px) calc(53% - 4px)
+  );
+}
+
+.media-list.is-comic[data-comic-count="3"] > .media:nth-child(3) {
+  clip-path: polygon(
+    calc(48.7% + 4px) calc(53% + 4px),
+    100% calc(46% + 4px),
+    100% 100%,
+    calc(44% + 4px) 100%
+  );
+}
+
+/* 4 張圖：貫穿中軸斜斬 + 左右錯位斜切四分鏡（統一 8px 斜向留白縫隙） */
+.media-list.is-comic[data-comic-count="4"] > .media:nth-child(1) {
+  clip-path: polygon(
+    0 0,
+    calc(55% - 4px) 0,
+    calc(49.7% - 4px) calc(53% - 4px),
+    0 calc(46% - 4px)
+  );
+}
+
+.media-list.is-comic[data-comic-count="4"] > .media:nth-child(2) {
+  clip-path: polygon(
+    calc(55% + 4px) 0,
+    100% 0,
+    100% calc(40% - 4px),
+    calc(50.3% + 4px) calc(47% - 4px)
+  );
+}
+
+.media-list.is-comic[data-comic-count="4"] > .media:nth-child(3) {
+  clip-path: polygon(
+    0 calc(46% + 4px),
+    calc(49.7% - 4px) calc(53% + 4px),
+    calc(45% - 4px) 100%,
+    0 100%
+  );
+}
+
+.media-list.is-comic[data-comic-count="4"] > .media:nth-child(4) {
+  clip-path: polygon(
+    calc(50.3% + 4px) calc(47% + 4px),
+    100% calc(40% + 4px),
+    100% 100%,
+    calc(45% + 4px) 100%
+  );
+}
+
+/* 9 張圖：三層非對稱斜切漫畫跨頁（左上主格 → 中央焦點大格 → 右下收尾大格，各格獨立構圖不裁丟主體） */
+.media-list.is-comic[data-comic-count="9"] > .media:nth-child(1) {
+  left: 0%;
+  top: 0%;
+  width: 45.38%;
+  height: 32.27%;
+  clip-path: polygon(0% 0%, 100% 0%, 84.57% 100%, 0% 93.96%);
+}
+
+.media-list.is-comic[data-comic-count="9"] > .media:nth-child(2) {
+  left: 39.62%;
+  top: 0%;
+  width: 35.76%;
+  height: 34.12%;
+  clip-path: polygon(19.57% 0%, 88.81% 0%, 100% 100%, 0% 94.58%);
+}
+
+.media-list.is-comic[data-comic-count="9"] > .media:nth-child(3) {
+  left: 72.62%;
+  top: 0%;
+  width: 27.38%;
+  height: 35.32%;
+  clip-path: polygon(0% 0%, 100% 0%, 100% 100%, 14.61% 96.6%);
+}
+
+.media-list.is-comic[data-comic-count="9"] > .media:nth-child(4) {
+  left: 0%;
+  top: 31.68%;
+  width: 30.38%;
+  height: 36.64%;
+  clip-path: polygon(0% 0%, 80.25% 3.41%, 100% 94.92%, 0% 100%);
+}
+
+.media-list.is-comic[data-comic-count="9"] > .media:nth-child(5) {
+  left: 25.62%;
+  top: 32.93%;
+  width: 48.76%;
+  height: 33.53%;
+  clip-path: polygon(0% 0%, 100% 7.46%, 85.64% 93.38%, 12.31% 100%);
+}
+
+.media-list.is-comic[data-comic-count="9"] > .media:nth-child(6) {
+  left: 68.62%;
+  top: 35.43%;
+  width: 31.38%;
+  height: 28.81%;
+  clip-path: polygon(22.31% 0%, 100% 4.34%, 100% 93.34%, 0% 100%);
+}
+
+.media-list.is-comic[data-comic-count="9"] > .media:nth-child(7) {
+  left: 0%;
+  top: 67.52%;
+  width: 35.38%;
+  height: 32.48%;
+  clip-path: polygon(0% 6.65%, 100% 0%, 80.21% 100%, 0% 100%);
+}
+
+.media-list.is-comic[data-comic-count="9"] > .media:nth-child(8) {
+  left: 29.62%;
+  top: 66.14%;
+  width: 33.76%;
+  height: 33.86%;
+  clip-path: polygon(20.73% 4.08%, 85.19% 0%, 100% 100%, 0% 100%);
+}
+
+.media-list.is-comic[data-comic-count="9"] > .media:nth-child(9) {
+  left: 59.62%;
+  top: 63.68%;
+  width: 40.38%;
+  height: 36.32%;
+  clip-path: polygon(0% 6.77%, 100% 0%, 100% 100%, 12.38% 100%);
+}
+
+/* 5～8 及 10 張以上：三欄平行四邊形斜切漫畫連格 */
+.media-list.is-comic[data-comic-count="many"] {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  border-radius: 14px;
+}
+
+.media-list.is-comic[data-comic-count="many"] > .media {
+  position: relative;
+  margin: 0;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  min-width: 0;
+  min-height: 0;
+  max-width: none;
+  max-height: none;
+  border: 0;
+  border-radius: 8px;
+  clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%);
+}
+
+@media (max-width: 640px) {
+  .media-list.is-comic[data-comic-count="3"] {
+    aspect-ratio: 4 / 3;
+  }
+
+  .media-list.is-comic[data-comic-count="4"] {
+    aspect-ratio: 1 / 1;
+  }
+
+  .media-list.is-comic[data-comic-count="9"] {
+    aspect-ratio: 5 / 6;
+  }
+
+  .media-list.is-comic[data-comic-count="many"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .media-list.is-comic > .media img.media-image {
+    transition: none;
+  }
+  .media-list.is-comic > .media:hover img.media-image {
+    transform: none;
+  }
+}
+
 .media {
   position: relative;
   display: grid;
@@ -1214,16 +1449,23 @@ img.media-image {
   cursor: zoom-in;
 }
 
+html.viewer-open {
+  overflow: hidden;
+}
+
 .media-viewer {
+  position: fixed;
+  inset: 0;
   width: 100%;
   height: 100dvh;
   max-width: none;
   max-height: none;
   margin: 0;
-  padding: 3.5rem 1rem 1rem;
+  padding: 2rem 1rem;
   border: 0;
   background: transparent;
   overflow: hidden;
+  overscroll-behavior: contain;
 }
 
 .media-viewer[open] {
@@ -1232,18 +1474,44 @@ img.media-image {
 }
 
 .media-viewer::backdrop {
+  background: transparent;
+}
+
+/* 獨立 GPU 合成遮罩層，僅操作 opacity，避免逐幀重繪整頁與毛玻璃按鈕 */
+.media-viewer-bg {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
   background: rgb(0 0 0 / 88%);
+  opacity: 0;
+  pointer-events: none;
+  will-change: opacity;
 }
 
 .media-viewer img {
+  position: relative;
+  z-index: 1;
+  display: block;
+  width: auto;
+  height: auto;
   max-width: calc(100vw - 2rem);
-  max-height: calc(100dvh - 5rem);
+  max-height: calc(100dvh - 4rem);
   object-fit: contain;
+  border-radius: 6px;
+  will-change: transform, opacity;
+}
+
+@media (dynamic-range: high) {
+  .media-viewer.is-hdr img {
+    dynamic-range-limit: no-limit;
+    transform: translateZ(0);
+  }
 }
 
 .media-viewer.is-tall {
   overflow-y: auto;
   align-items: start;
+  padding-top: 2rem;
   overscroll-behavior: contain;
 }
 
@@ -1251,18 +1519,103 @@ img.media-image {
   max-height: none;
 }
 
-.media-viewer button {
+.media-viewer-close,
+.media-viewer-nav {
   position: fixed;
-  top: 1rem;
-  right: 1rem;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgb(255 255 255 / 18%);
+  border-radius: 50%;
+  background: rgb(18 20 26 / 68%);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: #fff;
+  cursor: pointer;
+  opacity: 0;
+  transition:
+    opacity 140ms ease,
+    background 150ms ease,
+    border-color 150ms ease;
+}
+
+.media-viewer.is-visible .media-viewer-close,
+.media-viewer.is-visible .media-viewer-nav,
+.media-viewer.is-visible .media-viewer-counter {
+  opacity: 1;
+}
+
+.media-viewer.is-visible .media-viewer-nav:disabled {
+  opacity: 0.28;
+}
+
+.media-viewer-close {
+  top: max(1rem, env(safe-area-inset-top));
+  right: max(1rem, env(safe-area-inset-right));
   width: 42px;
   height: 42px;
-  border: 0;
-  border-radius: 50%;
-  background: #fff;
-  color: #111;
-  cursor: pointer;
-  font-size: 1.7rem;
+  font-size: 1.5rem;
+  line-height: 1;
+}
+
+.media-viewer-nav {
+  top: 50%;
+  transform: translateY(-50%);
+  width: 44px;
+  height: 44px;
+  padding: 0;
+}
+
+.media-viewer-nav.is-prev {
+  left: max(1rem, env(safe-area-inset-left));
+}
+
+.media-viewer-nav.is-next {
+  right: max(1rem, env(safe-area-inset-right));
+}
+
+.media-viewer-nav svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.media-viewer-close:hover,
+.media-viewer-nav:hover:not(:disabled) {
+  background: rgb(255 255 255 / 20%);
+  border-color: rgb(255 255 255 / 34%);
+}
+
+.media-viewer-nav:disabled {
+  cursor: default;
+}
+
+.media-viewer-nav[hidden],
+.media-viewer-counter[hidden] {
+  display: none;
+}
+
+.media-viewer-counter {
+  position: fixed;
+  bottom: max(1.1rem, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2;
+  padding: 0.28rem 0.75rem;
+  border-radius: 999px;
+  background: rgb(18 20 26 / 70%);
+  border: 1px solid rgb(255 255 255 / 16%);
+  color: #fff;
+  font-size: 0.8rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  opacity: 0;
+  transition: opacity 140ms ease;
+  pointer-events: none;
 }
 
 .actions {
@@ -1469,15 +1822,16 @@ img.media-image {
   }
 
   .brand {
-    padding: 0.25rem 0.35rem;
+    padding: 0 0.35rem;
   }
 
   .logo-img {
     height: 22px;
   }
 
-  [data-theme="light"] .brand .logo-img.logo-light {
-    height: 24px;
+  .brand .logo-img {
+    height: 56px;
+    margin: 1px 0 -13px;
   }
 
   /*
@@ -1688,9 +2042,7 @@ html body .ghost-btn,
 html body .follow-btn,
 html body .back-btn,
 html body .chat-recall,
-html body .search-exit,
-html body .avatar-crop-label,
-html body .header-crop-label {
+html body .search-exit {
   position: relative;
   isolation: isolate;
   border: 0;
@@ -1702,9 +2054,7 @@ html body .ghost-btn::before,
 html body .follow-btn::before,
 html body .back-btn::before,
 html body .chat-recall::before,
-html body .search-exit::before,
-html body .avatar-crop-label::before,
-html body .header-crop-label::before {
+html body .search-exit::before {
   content: "";
   position: absolute;
   inset: 0.05rem 0.02rem;
@@ -1721,9 +2071,7 @@ html body .ghost-btn:hover:not(:disabled),
 html body .follow-btn:hover:not(:disabled),
 html body .back-btn:hover,
 html body .chat-recall:hover,
-html body .search-exit:hover,
-html body .avatar-crop-label:hover,
-html body .header-crop-label:hover {
+html body .search-exit:hover {
   background: none;
 }
 
@@ -1731,9 +2079,7 @@ html body .ghost-btn:hover:not(:disabled)::before,
 html body .follow-btn:hover:not(:disabled)::before,
 html body .back-btn:hover::before,
 html body .chat-recall:hover::before,
-html body .search-exit:hover::before,
-html body .avatar-crop-label:hover::before,
-html body .header-crop-label:hover::before {
+html body .search-exit:hover::before {
   border-color: var(--color-accent);
 }
 

@@ -24,7 +24,7 @@ export function playImageFocus(image: HTMLImageElement): void {
 }
 
 export function installImageFocus(): void {
-  const selector = ".media-image, [data-media-viewer] img";
+  const selector = ".media-image";
   const focused = new WeakMap<HTMLImageElement, string>();
   const waiting = new Set<HTMLImageElement>();
   let splashObserver: MutationObserver | null = null;

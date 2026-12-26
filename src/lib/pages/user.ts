@@ -2,7 +2,6 @@ import { confirmTranslated, getLocale, t } from "../i18n";
 import { navigate } from "astro:transitions/client";
 import {
   deletePost,
-  getUserProfile,
   getUserPostPage,
   setBlock,
   setFollow,
@@ -10,6 +9,7 @@ import {
   toggleRepost,
   toggleSave,
 } from "../accounts/api";
+import { loadAuthorPosts, loadUserProfile } from "../feed/post-request";
 import {
   getAccount,
   hydrateSession,
@@ -527,7 +527,7 @@ const mount = async () => {
       const bootstrapMatches =
         bootstrap?.handle.toLowerCase() === handle.toLowerCase();
       const initial = bootstrapMatches ? bootstrap!.profile : null;
-      void (initial ? Promise.resolve(initial) : getUserProfile(handle))
+      void (initial ? Promise.resolve(initial) : loadUserProfile(handle))
         .then((profile) => {
           currentProfile = profile;
           const isOwn = getAccount()?.profile.handle === profile.handle;
@@ -569,7 +569,7 @@ const mount = async () => {
       let loadingPosts = false;
       reloadPosts = async (): Promise<void> => {
         try {
-          const page = initialPage ?? (await getUserPostPage(handle));
+          const page = initialPage ?? (await loadAuthorPosts(handle));
           initialPage = null;
           cursor = page.nextCursor;
           bindPostList(postsRoot, page.posts, () => {}, reloadPosts);

@@ -1,9 +1,9 @@
 ---
 import "../styles/fonts.css";
 import "../styles/global.css";
-import "../styles/festivals.css";
 import ThemeScript from "../components/Theme.astro";
 import { ClientRouter } from "astro:transitions";
+import { API_URL } from "astro:env/client";
 import fontsExtendedUrl from "../styles/fonts-extended.css?url";
 import {
   DEFAULT_LANGUAGE,
@@ -19,6 +19,10 @@ const rawLocale = Astro.params.locale;
 const locale: Language = isLanguage(rawLocale) ? rawLocale : DEFAULT_LANGUAGE;
 const { title = "FuckXter" } = Astro.props;
 const documentTitle = title === "FuckXter" ? title : `${title} | FuckXter`;
+let apiOrigin: string | null = null;
+try {
+  apiOrigin = new URL(API_URL).origin;
+} catch {}
 ---
 
 <html lang={locale} data-theme="light" transition:animate="none">
@@ -34,6 +38,26 @@ const documentTitle = title === "FuckXter" ? title : `${title} | FuckXter`;
     <link rel="icon" type="image/avif" href="/fuckxter_logo.avif?v=rounded" />
     <meta name="generator" content={Astro.generator} />
     <title>{documentTitle}</title>
+    {apiOrigin && (
+      <>
+        <link rel="preconnect" href={apiOrigin} crossorigin />
+        <link rel="dns-prefetch" href={apiOrigin} />
+      </>
+    )}
+    <link
+      rel="preload"
+      as="font"
+      type="font/woff2"
+      href="/fonts/rounded/nunito-latin.woff2"
+      crossorigin
+    />
+    <link
+      rel="preload"
+      as="font"
+      type="font/woff2"
+      href="/fonts/rounded/han-400-ui.woff2"
+      crossorigin
+    />
     <link
       rel="stylesheet"
       href={fontsExtendedUrl}
@@ -49,80 +73,80 @@ const documentTitle = title === "FuckXter" ? title : `${title} | FuckXter`;
   <body>
     <slot />
     <dialog class="media-viewer" data-media-viewer aria-label="图片预览">
-      <button type="button" aria-label="关闭图片预览">
+      <div class="media-viewer-bg" data-viewer-bg aria-hidden="true"></div>
+      <button
+        type="button"
+        class="media-viewer-close"
+        data-viewer-close
+        aria-label="关闭图片预览"
+      >
         ×
       </button>
+      <button
+        type="button"
+        class="media-viewer-nav is-prev"
+        data-viewer-prev
+        aria-label="上一张图片"
+        hidden
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="m14 6-6 6 6 6"></path>
+        </svg>
+      </button>
       <img alt="" />
+      <button
+        type="button"
+        class="media-viewer-nav is-next"
+        data-viewer-next
+        aria-label="下一张图片"
+        hidden
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="m10 6 6 6-6 6"></path>
+        </svg>
+      </button>
+      <span class="media-viewer-counter" data-viewer-counter hidden></span>
     </dialog>
     <script is:inline>
-      document.addEventListener(
-        "click",
-        (event) => {
-          const target = event.target;
-          const viewer = document.querySelector("[data-media-viewer]");
-          if (!(viewer instanceof HTMLDialogElement)) return;
-          if (
-            target instanceof HTMLImageElement &&
-            target.matches(".media-image")
-          ) {
-            event.preventDefault();
-            event.stopImmediatePropagation();
-            const image = viewer.querySelector("img");
-            image.src =
-              target.dataset.fullSrc || target.currentSrc || target.src;
-            image.alt = target.alt;
-            viewer.classList.toggle(
-              "is-tall",
-              Boolean(target.closest(".media.is-tall")),
-            );
-            viewer.showModal();
-            viewer.scrollTop = 0;
-            return;
-          }
-          if (
-            target === viewer ||
-            (target instanceof HTMLButtonElement &&
-              target.closest("[data-media-viewer]"))
-          ) {
-            viewer.close();
-          }
-        },
-        true,
-      );
-      document.addEventListener(
-        "error",
-        (event) => {
-          const target = event.target;
-          if (target instanceof HTMLImageElement) {
-            target.classList.add("is-image-error");
-            const container = target.closest(
-              ".avatar, .account-avatar, .menu-user-avatar, .user-avatar, .notice-avatar, .user-banner, .media",
-            );
-            if (container) {
-              container.classList.add("is-image-error");
-              container.removeAttribute("style");
-              container
-                .querySelector(".avatar-fallback")
-                ?.setAttribute("hidden", "");
+      if (!window.__fkErrorGuard) {
+        window.__fkErrorGuard = true;
+        document.addEventListener(
+          "error",
+          (event) => {
+            const target = event.target;
+            if (target instanceof HTMLImageElement) {
+              target.classList.add("is-image-error");
+              const container = target.closest(
+                ".avatar, .account-avatar, .menu-user-avatar, .user-avatar, .notice-avatar, .user-banner, .media",
+              );
+              if (container) {
+                container.classList.add("is-image-error");
+                container.removeAttribute("style");
+                container
+                  .querySelector(".avatar-fallback")
+                  ?.setAttribute("hidden", "");
+              }
+              if (target.closest(".user-banner-host")) {
+                target.closest(".user-banner-host").hidden = true;
+              }
+              target.removeAttribute("src");
+            } else if (target instanceof HTMLVideoElement) {
+              target.classList.add("is-image-error");
             }
-            if (target.closest(".user-banner-host")) {
-              target.closest(".user-banner-host").hidden = true;
-            }
-            target.removeAttribute("src");
-          } else if (target instanceof HTMLVideoElement) {
-            target.classList.add("is-image-error");
-          }
-        },
-        true,
-      );
+          },
+          true,
+        );
+      }
     </script>
     <script>
       import { installI18n } from "../lib/i18n";
       import { focusLogoOnLoad } from "../lib/ui/logo-focus";
       import { installImageFocus } from "../lib/ui/image-focus";
+      import { installMediaViewer } from "../lib/ui/media-viewer";
       installI18n();
       focusLogoOnLoad();
       installImageFocus();
+      installMediaViewer();
     </script>
   </body>
 </html>

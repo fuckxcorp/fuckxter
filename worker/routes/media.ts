@@ -37,14 +37,27 @@ function imageHeaders(
   headers.set("Cross-Origin-Resource-Policy", "cross-origin");
   headers.set("ETag", `"${etag}"`);
   if (cache === "public") {
-    headers.set("Cache-Control", "public, max-age=3600");
-    headers.set("CDN-Cache-Control", "public, max-age=300");
+    headers.set(
+      "Cache-Control",
+      "public, max-age=86400, stale-while-revalidate=604800",
+    );
+    headers.set(
+      "CDN-Cache-Control",
+      "public, max-age=3600, stale-while-revalidate=86400",
+    );
   } else if (cache === "private") {
     headers.set("Cache-Control", "private, no-cache");
     headers.set("CDN-Cache-Control", "no-store");
     headers.append("Vary", "Cookie");
   } else {
-    headers.set("Cache-Control", "public, max-age=300, must-revalidate");
+    headers.set(
+      "Cache-Control",
+      "public, max-age=3600, stale-while-revalidate=86400",
+    );
+    headers.set(
+      "CDN-Cache-Control",
+      "public, max-age=600, stale-while-revalidate=3600",
+    );
   }
   return headers;
 }

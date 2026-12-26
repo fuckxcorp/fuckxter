@@ -1,7 +1,7 @@
 import { headerObjectKey } from "../accounts/avatar";
 import { signedS3Request } from "../accounts/s3";
 import { usernameKey } from "../accounts/usernames";
-import { canViewMedia } from "../posts/media-access";
+import { buildMediaAccessStatement } from "../posts/media-access";
 import { getStorageConfig } from "../posts/storage";
 import { HttpError } from "../shared/http";
 import type { Env, MediaRow } from "../shared/platform";
@@ -58,16 +58,6 @@ export async function getHeader(
   };
 }
 
-async function getMediaRow(env: Env, id: string): Promise<MediaRow> {
-  const row = await env.DB.prepare(
-    "SELECT * FROM media_objects WHERE id = ? AND status = 'ready'",
-  )
-    .bind(id)
-    .first<MediaRow>();
-  if (!row) throw new HttpError(404, "MEDIA_NOT_FOUND", "媒体不存在。");
-  return row;
-}
-
 function mediaFromSource(row: MediaRow, bytes: ArrayBuffer): MediaSource {
   const detected = detectImageType(new Uint8Array(bytes.slice(0, 64)));
   return {
@@ -87,16 +77,25 @@ export async function getMediaAccess(
   id: string,
   viewerId: string | null,
 ): Promise<{ row: MediaRow; isPublic: boolean }> {
-  const row = await getMediaRow(env, id);
-  const [isPublic, viewerAllowed] = await Promise.all([
-    canViewMedia(env, null, id),
-    viewerId === null
-      ? Promise.resolve(false)
-      : viewerId === row.owner_id
-        ? Promise.resolve(true)
-        : canViewMedia(env, viewerId, id),
+  // 合并媒体元数据查询与权限校验到同一次 D1 batch 往返（5~7 次查询降至 1 次往返）
+  const [rowResult, accessResult] = await env.DB.batch([
+    env.DB.prepare(
+      "SELECT * FROM media_objects WHERE id = ? AND status = 'ready'",
+    ).bind(id),
+    buildMediaAccessStatement(env, viewerId, id),
   ]);
-  if (viewerId === null ? !isPublic : !viewerAllowed) {
+  const row = (rowResult.results as MediaRow[] | undefined)?.[0];
+  if (!row) throw new HttpError(404, "MEDIA_NOT_FOUND", "媒体不存在。");
+  const access = (
+    accessResult.results as
+      { is_public: number; viewer_allowed: number }[] | undefined
+  )?.[0];
+  const isPublic = Boolean(access?.is_public);
+  const viewerAllowed =
+    viewerId === null
+      ? isPublic
+      : viewerId === row.owner_id || Boolean(access?.viewer_allowed);
+  if (!viewerAllowed) {
     throw new HttpError(404, "MEDIA_NOT_FOUND", "媒体不存在。");
   }
   return { row, isPublic };

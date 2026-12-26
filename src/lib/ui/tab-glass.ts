@@ -113,7 +113,7 @@ export function mountGlassTabs(nav: HTMLElement): void {
       suppressUntil = performance.now() + 400;
       const item = nearest(event.clientX - bounds.left);
       item.button.click();
-      select(item.button);
+      select(active());
     } else select(active());
   };
   const click = (event: MouseEvent) => {

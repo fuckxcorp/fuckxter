@@ -155,6 +155,7 @@ export function mountProfileSettings(
 
   const closeCrop = () => {
     if (cropDialog.open) cropDialog.close();
+    dragStart = null;
     cropImage = null;
     cropFile = null;
     if (cropObjectUrl) URL.revokeObjectURL(cropObjectUrl);
@@ -232,6 +233,7 @@ export function mountProfileSettings(
 
   const closeHeaderCrop = () => {
     if (headerCropDialog.open) headerCropDialog.close();
+    headerDragStart = null;
     headerCropImage = null;
     headerCropFile = null;
     if (headerCropObjectUrl) URL.revokeObjectURL(headerCropObjectUrl);
@@ -388,6 +390,7 @@ export function mountProfileSettings(
   cropCanvas.addEventListener("pointermove", (event) => {
     if (!dragStart) return;
     const rect = cropCanvas.getBoundingClientRect();
+    if (!rect.width) return;
     const ratio = cropSize / rect.width;
     cropOffsetX += (event.clientX - dragStart.x) * ratio;
     cropOffsetY += (event.clientY - dragStart.y) * ratio;
@@ -499,6 +502,7 @@ export function mountProfileSettings(
   headerCropCanvas.addEventListener("pointermove", (event) => {
     if (!headerDragStart) return;
     const rect = headerCropCanvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
     const ratioX = headerCropWidth / rect.width;
     const ratioY = headerCropHeight / rect.height;
     headerCropOffsetX += (event.clientX - headerDragStart.x) * ratioX;

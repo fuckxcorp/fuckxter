@@ -8,19 +8,44 @@ export function getStaticPaths() {
 }
 ---
 
-<Notice title="通知" root="data-notice" showRefresh>
+<Notice title="通知" root="data-notice">
   <p slot="subtitle" data-role="notice-summary">
     正在加载…
   </p>
-  <button
-    slot="actions"
-    type="button"
-    class="notice-read-all"
-    data-role="notice-read-all"
-    disabled
-  >
-    全部已读
-  </button>
+  <div slot="actions" class="notice-head-actions">
+    <button
+      type="button"
+      class="notice-refresh-btn"
+      data-role="notice-refresh"
+      aria-label="刷新通知"
+      title="刷新通知"
+    >
+      <svg
+        viewBox="0 0 24 24"
+        width="16"
+        height="16"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        aria-hidden="true"
+      >
+        <path d="M20 6v5h-5"></path>
+        <path d="M4 18v-5h5"></path>
+        <path d="M6.1 9a7 7 0 0 1 11.2-2.6L20 9"></path>
+        <path d="M17.9 15a7 7 0 0 1-11.2 2.6L4 15"></path>
+      </svg>
+    </button>
+    <button
+      type="button"
+      class="notice-read-all"
+      data-role="notice-read-all"
+      disabled
+    >
+      全部已读
+    </button>
+  </div>
   <div class="notice-list" data-role="notice-list" aria-busy="true">
     {[0, 1, 2].map(() => (
       <article class="notice-skeleton" aria-hidden="true">

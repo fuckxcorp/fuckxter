@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { quotePost as publishQuote } from "../accounts/api";
 import { getAccount, requestAuthentication } from "../accounts/auth";
 import { postPath } from "../core/urls";
@@ -6,17 +7,25 @@ import { el, renderRichText, showToast } from "./dom";
 
 export type RepostMenuResult = "repost" | "quote" | "cancelled";
 
+let closeRepostMenu: (() => void) | undefined;
+let activeRepostAnchor: HTMLElement | undefined;
+
 export function openPostRepostMenu(
   anchor: HTMLElement,
   reposted: boolean,
 ): Promise<RepostMenuResult> {
+  if (activeRepostAnchor === anchor && closeRepostMenu) {
+    closeRepostMenu();
+    return Promise.resolve("cancelled");
+  }
   return new Promise((resolve) => {
+    closeRepostMenu?.();
     document.querySelector("[data-repost-menu]")?.remove();
 
     const menu = el("div", "submenu share-menu");
     menu.dataset.repostMenu = "";
     menu.setAttribute("role", "menu");
-    menu.setAttribute("aria-label", "转发帖子");
+    menu.setAttribute("aria-label", t("转发帖子"));
     menu.hidden = true;
     anchor.setAttribute("aria-expanded", "true");
 
@@ -32,10 +41,10 @@ export function openPostRepostMenu(
       return button;
     };
     const direct = choice(
-      reposted ? "取消转发" : "直接转发",
-      reposted ? "从你的动态中移除" : "立即转发到你的动态",
+      t(reposted ? "取消转发" : "直接转发"),
+      t(reposted ? "从你的动态中移除" : "立即转发到你的动态"),
     );
-    const quote = choice("评论并转发", "添加评论后再发布");
+    const quote = choice(t("评论并转发"), t("添加评论后再发布"));
     menu.append(direct, quote);
     document.body.append(menu);
     menu.hidden = false;
@@ -52,6 +61,10 @@ export function openPostRepostMenu(
     const finish = (result: RepostMenuResult) => {
       if (settled) return;
       settled = true;
+      if (closeRepostMenu === cancel) {
+        closeRepostMenu = undefined;
+        activeRepostAnchor = undefined;
+      }
       document.removeEventListener("pointerdown", outside, true);
       document.removeEventListener("keydown", escape, true);
       window.removeEventListener("resize", cancel);
@@ -61,12 +74,16 @@ export function openPostRepostMenu(
       resolve(result);
     };
     const outside = (event: PointerEvent) => {
-      if (!menu.contains(event.target as Node)) finish("cancelled");
+      const target = event.target as Node | null;
+      if (target && (menu.contains(target) || anchor.contains(target))) return;
+      finish("cancelled");
     };
     const escape = (event: KeyboardEvent) => {
       if (event.key === "Escape") finish("cancelled");
     };
     const cancel = () => finish("cancelled");
+    closeRepostMenu = cancel;
+    activeRepostAnchor = anchor;
     direct.addEventListener("click", () => finish("repost"));
     quote.addEventListener("click", () => finish("quote"));
     document.addEventListener("pointerdown", outside, true);

@@ -1,11 +1,11 @@
 export const languages = [
-  { code: "zh-CN", name: "简中" },
-  { code: "zh-Hant", name: "繁中" },
-  { code: "ko", name: "韩语" },
-  { code: "ja", name: "日语" },
-  { code: "vi-Hani", name: "越南语（喃字）" },
-  { code: "en", name: "英语" },
-  { code: "es", name: "西班牙语" },
+  { code: "zh-CN", name: "简体中文" },
+  { code: "zh-Hant", name: "繁體中文" },
+  { code: "ko", name: "한국어" },
+  { code: "ja", name: "日本語" },
+  { code: "vi-Hani", name: "㗂越（𡨸喃）" },
+  { code: "en", name: "English" },
+  { code: "es", name: "Español" },
 ] as const;
 
 export type Language = (typeof languages)[number]["code"];

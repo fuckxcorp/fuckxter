@@ -6,8 +6,6 @@ import {
   createPost,
   deleteComment,
   deletePost,
-  getComments,
-  getTimeline,
   recordPostView,
   setFollow,
   toggleLike,
@@ -22,6 +20,7 @@ import {
 } from "../accounts/auth";
 import {
   actionButton,
+  applyComicMediaLayout,
   authorAvatar,
   el,
   followButton,
@@ -38,7 +37,14 @@ import {
 } from "../ui/dom";
 import { ApiError, apiEndpoint } from "../core/http";
 import { onPageReady } from "../core/page";
-import { loadPost, peekPreloadedPost } from "../feed/post-request";
+import {
+  loadAuthorPosts,
+  loadInitialComments,
+  loadPost,
+  peekPreloadedPost,
+  preloadPost,
+  preloadUser,
+} from "../feed/post-request";
 import { rememberPost } from "../feed/history";
 import { openPostShareMenu } from "../ui/share";
 import { openPostRepostMenu, quotePost } from "../ui/repost";
@@ -134,52 +140,91 @@ function renderPostInfo(post: Post): HTMLElement {
   return box;
 }
 
-function renderHotPosts(
+const MEDIA_BADGE_ICON =
+  '<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><rect x="3" y="5" width="14" height="14" rx="2"></rect><path d="M7 5V3.5A1.5 1.5 0 0 1 8.5 2h11A1.5 1.5 0 0 1 21 3.5v11a1.5 1.5 0 0 1-1.5 1.5H17"></path></svg>';
+
+function renderAuthorPosts(
   posts: Post[] | null,
-  currentId: string,
+  currentPost: Post,
   limit = 1,
 ): HTMLElement {
-  const box = el("section", "hot-posts shard");
-  box.dataset.shard = postShard(`${currentId}:hot`);
-  const title = el("h4", "hot-title");
-  title.textContent = t("热门帖子");
-  const hint = el("p", "hot-hint");
-  hint.textContent = t("按浏览热度排序");
-  const list = el("div", "hot-list");
+  const box = el("section", "author-posts shard");
+  box.dataset.shard = postShard(`${currentPost.id}:author-posts`);
+
+  const head = el("div", "author-posts-head");
+  const titleWrap = el("div", "author-posts-heading");
+  const title = el("h4", "author-posts-title");
+  title.textContent = t("作者近期帖子");
+  const hint = el("p", "author-posts-hint");
+  hint.textContent = `@${currentPost.author.handle}`;
+  titleWrap.append(title, hint);
+
+  const more = el("a", "author-posts-more");
+  more.href = userPath(currentPost.author.handle);
+  more.textContent = t("查看主页");
+  head.append(titleWrap, more);
+
+  const list = el("div", "author-posts-list");
 
   if (posts === null) {
     list.append(statusRow("正在加载…"));
   } else {
-    const items = [...posts]
-      .filter((item) => item.id !== currentId)
-      .sort((a, b) => (b.stats.views ?? 0) - (a.stats.views ?? 0))
-      .slice(0, limit);
+    const others = posts.filter((item) => item.id !== currentPost.id);
+    const originals = others.filter((item) => item.repostKind !== "repost");
+    const pool = originals.length > 0 ? originals : others;
+    const items = pool.slice(0, limit);
+
     if (items.length === 0) {
-      list.append(statusRow("暂时没有其他热门帖子。"));
+      list.append(statusRow("该作者暂时没有其他帖子。"));
     }
-    items.forEach((item, index) => {
-      const row = el("a", "hot-item");
+
+    for (const item of items) {
+      const row = el("a", "author-post-item");
       row.href = postPath(item);
       row.dataset.postId = item.id;
 
-      const rank = el("span", "hot-rank");
-      rank.textContent = String(index + 1);
+      const body = el("div", "author-post-body");
+      const text = el("p", "author-post-text");
+      const summary = item.text.trim();
+      text.textContent = summary || t("图片帖子");
+      if (!summary) text.classList.add("is-placeholder");
 
-      const body = el("span", "hot-body");
-      const meta = el("span", "hot-meta");
-      meta.textContent = `${item.author.name} · @${item.author.handle}`;
-      const text = el("span", "hot-text");
-      text.textContent = item.text;
-      const views = el("span", "hot-views");
-      views.textContent = t(`${fmtCount(item.stats.views ?? 0)} 次浏览`);
-      body.append(meta, text, views);
+      const meta = el("div", "author-post-meta");
+      const time = el("time", "author-post-time");
+      time.dateTime = item.createdAt;
+      time.textContent = relativeTime(item.createdAt);
 
-      row.append(rank, body);
+      const stats = el("span", "author-post-stats");
+      const replies = el("span", "author-post-stat");
+      replies.innerHTML = `${ICONS.reply}<span>${fmtCount(item.stats.replies)}</span>`;
+      const likes = el("span", "author-post-stat");
+      likes.innerHTML = `${ICONS.heart}<span>${fmtCount(item.stats.likes)}</span>`;
+      stats.append(replies, likes);
+
+      meta.append(time, stats);
+      body.append(text, meta);
+      row.append(body);
+
+      const cover = item.media?.[0];
+      if (cover) {
+        const thumb = el("span", "author-post-thumb");
+        const img = el("img", "author-post-thumb-img");
+        setMediaImage(img, cover, "lazy");
+        thumb.append(img);
+
+        if ((item.media?.length ?? 0) > 1) {
+          const badge = el("span", "author-post-media-count");
+          badge.innerHTML = `${MEDIA_BADGE_ICON}<span>${item.media!.length}</span>`;
+          thumb.append(badge);
+        }
+        row.append(thumb);
+      }
+
       list.append(row);
-    });
+    }
   }
 
-  box.append(title, hint, list);
+  box.append(head, list);
   return box;
 }
 
@@ -358,7 +403,7 @@ function renderOriginPost(post: Post): HTMLElement {
   if (post.repostKind) body.append(renderPostSource(post));
   if (post.media?.length && post.repostKind !== "repost") {
     const list = el("div", "media-list is-detail");
-    if (post.media.length > 3) list.classList.add("is-scrollable");
+    applyComicMediaLayout(list, post.media.length, false);
     for (const item of post.media) {
       const media = el("div", item.hdr ? "media is-hdr" : "media");
       const image = el("img", "media-image");
@@ -403,6 +448,7 @@ function renderReply(
   body.append(text);
   if (comment.media?.length) {
     const mediaList = el("div", "media-list reply-media");
+    applyComicMediaLayout(mediaList, comment.media.length, false);
     for (const item of comment.media) {
       const media = el("div", "media");
       const image = document.createElement("img");
@@ -1257,7 +1303,7 @@ function renderThread(
     let total = 0;
     try {
       for (let index = 0; index < (append ? 1 : loadedPages); index++) {
-        const page = await getComments(post.id, cursor, commentFocus);
+        const page = await loadInitialComments(post.id, cursor, commentFocus);
         if (request !== commentRequest) return;
         page.comments.forEach((comment) => next.set(comment.id, comment));
         total = page.total;
@@ -1368,7 +1414,7 @@ const mount = async () => {
   if (!container) return;
   if (container.dataset.postMounted === "true") return;
   container.dataset.postMounted = "true";
-  const sessionPromise = hydrateSession();
+  void hydrateSession();
 
   container
     .querySelector<HTMLButtonElement>("[data-role=back]")!
@@ -1377,6 +1423,25 @@ const mount = async () => {
     );
 
   const layout = container.querySelector<HTMLElement>(".post-layout")!;
+  layout.addEventListener(
+    "pointerdown",
+    (event) => {
+      const target = event.target as HTMLElement;
+      const avatarLink = target.closest<HTMLElement>(
+        ".avatar-link, .author-posts-more",
+      );
+      if (avatarLink) {
+        const handle =
+          avatarLink.dataset.handle ??
+          avatarLink
+            .getAttribute("href")
+            ?.replace(/^\/user\//, "")
+            .split(/[/?#]/)[0];
+        if (handle) preloadUser(decodeURIComponent(handle));
+      }
+    },
+    { passive: true },
+  );
   layout.addEventListener("click", (event) => {
     const target = event.target as HTMLElement;
     const follow = target.closest<HTMLButtonElement>(".follow-btn");
@@ -1428,8 +1493,12 @@ const mount = async () => {
     : parsedPath
       ? loadPost(parsedPath.handle, parsedPath.slug)
       : Promise.resolve(null);
+  // URL 已知作者 handle 时立刻并行发起作者近期帖子请求，不必等主帖返回后再串行拉取
+  const earlyAuthorPosts = parsedPath
+    ? loadAuthorPosts(parsedPath.handle)
+    : null;
   const refreshRequest =
-    parsedPath && !preloaded && getAccount()
+    parsedPath && bootstrapMatches && !preloaded && getAccount()
       ? loadPost(parsedPath.handle, parsedPath.slug)
       : null;
 
@@ -1507,8 +1576,8 @@ const mount = async () => {
         }
       }
       host.replaceChildren(thread);
-      let hot = renderHotPosts(null, post.id);
-      side.replaceChildren(renderPostInfo(post), controls, hot);
+      let authorPostsCard = renderAuthorPosts(null, post);
+      side.replaceChildren(renderPostInfo(post), controls, authorPostsCard);
       const controlsMedia = matchMedia("(max-width: 900px)");
       const placeControls = () => {
         if (controlsMedia.matches) {
@@ -1532,69 +1601,84 @@ const mount = async () => {
         ...side.querySelectorAll<HTMLElement>(":scope > .post-info"),
         controls,
       ]);
-      let hotPosts: Post[] | null = null;
-      let hotLimit = 0;
-      let renderedHotLimit = -1;
-      const refreshHotPosts = () => {
-        const candidates = (hotPosts ?? []).filter(
+      let authorPosts: Post[] | null = null;
+      let authorLimit = 0;
+      let renderedAuthorLimit = -1;
+      const refreshAuthorPosts = () => {
+        const others = (authorPosts ?? []).filter(
           (item) => item.id !== post.id,
         );
+        const originals = others.filter((item) => item.repostKind !== "repost");
+        const candidates = originals.length > 0 ? originals : others;
         if (matchMedia("(max-width: 900px)").matches) {
-          hotLimit = Math.min(2, candidates.length);
-        } else if (hotLimit === 0) {
-          hotLimit = 1;
+          authorLimit = Math.min(3, candidates.length);
+        } else if (authorLimit === 0) {
+          authorLimit = Math.min(1, candidates.length) || 1;
         }
 
-        const replaceHot = (limit: number) => {
-          if (renderedHotLimit === limit) return;
-          renderedHotLimit = limit;
-          const next = renderHotPosts(hotPosts, post.id, limit);
-          hot.replaceWith(next);
-          hot = next;
+        const replaceAuthorCard = (limit: number) => {
+          if (renderedAuthorLimit === limit) return;
+          renderedAuthorLimit = limit;
+          const next = renderAuthorPosts(authorPosts, post, limit);
+          authorPostsCard.replaceWith(next);
+          authorPostsCard = next;
         };
-        replaceHot(hotLimit);
+        replaceAuthorCard(authorLimit);
 
         requestAnimationFrame(() => {
           if (matchMedia("(max-width: 900px)").matches) return;
-          // 用实际 scrollHeight 判断，不猜每条帖子的高度；文本换行也不会溢出。
-          while (hotLimit > 1 && side.scrollHeight > side.clientHeight) {
-            hotLimit -= 1;
-            replaceHot(hotLimit);
+          // 用实际 scrollHeight 判断，确保侧栏展示尽可能多的作者近期帖子而不溢出
+          while (authorLimit > 1 && side.scrollHeight > side.clientHeight) {
+            authorLimit -= 1;
+            replaceAuthorCard(authorLimit);
           }
-          while (hotLimit < candidates.length) {
-            hotLimit += 1;
-            replaceHot(hotLimit);
+          while (authorLimit < Math.min(4, candidates.length)) {
+            authorLimit += 1;
+            replaceAuthorCard(authorLimit);
             if (side.scrollHeight > side.clientHeight) {
-              hotLimit -= 1;
-              replaceHot(hotLimit);
+              authorLimit -= 1;
+              replaceAuthorCard(authorLimit);
               break;
             }
           }
         });
       };
-      let hotWidth = 0;
-      let hotHeight = 0;
-      const hotSizeObserver = new ResizeObserver(([entry]) => {
+      let sideWidth = 0;
+      let sideHeight = 0;
+      const sideSizeObserver = new ResizeObserver(([entry]) => {
         const { width, height } = entry.contentRect;
-        if (width === hotWidth && height === hotHeight) return;
-        hotWidth = width;
-        hotHeight = height;
-        if (hotPosts) refreshHotPosts();
+        if (width === sideWidth && height === sideHeight) return;
+        sideWidth = width;
+        sideHeight = height;
+        if (authorPosts) refreshAuthorPosts();
       });
-      hotSizeObserver.observe(side);
+      sideSizeObserver.observe(side);
       document.addEventListener(
         "astro:before-swap",
-        () => hotSizeObserver.disconnect(),
+        () => sideSizeObserver.disconnect(),
         { once: true },
       );
-      void getTimeline("foryou", null)
+      void (
+        earlyAuthorPosts &&
+        parsedPath?.handle === post.author.handle.toLowerCase()
+          ? earlyAuthorPosts
+          : loadAuthorPosts(post.author.handle)
+      )
         .then((page) => {
-          hotPosts = page.posts;
-          refreshHotPosts();
+          authorPosts = page.posts;
+          refreshAuthorPosts();
+          for (const item of page.posts) {
+            const link = side.querySelector<HTMLAnchorElement>(
+              `.author-post-item[data-post-id="${CSS.escape(item.id)}"]`,
+            );
+            link?.addEventListener("pointerdown", () => preloadPost(item), {
+              passive: true,
+            });
+          }
         })
         .catch(() => {
-          hotPosts = [];
-          refreshHotPosts();
+          authorPosts = [];
+          refreshAuthorPosts();
         });
       void recordPostView(post.id)
         .then((result) => {

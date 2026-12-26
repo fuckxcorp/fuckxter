@@ -106,6 +106,7 @@ function writeLanguageCookie(language: Language): void {
 }
 
 const glyphs = new Map<string, boolean>();
+const missingGlyphPixels = new Map<string, Uint8ClampedArray>();
 const canvas =
   typeof document === "undefined" ? null : document.createElement("canvas");
 if (canvas) {
@@ -125,8 +126,12 @@ function hasGlyph(char: string, font: string): boolean {
     context.fillText(value, 4, 48);
     return context.getImageData(0, 0, 64, 64).data;
   };
+  let missing = missingGlyphPixels.get(font);
+  if (!missing) {
+    missing = pixels("\u{10ffff}");
+    missingGlyphPixels.set(font, missing);
+  }
   const actual = pixels(char);
-  const missing = pixels("\u{10ffff}");
   const exists = actual.some((value, index) => value !== missing[index]);
   glyphs.set(key, exists);
   return exists;
@@ -174,13 +179,29 @@ function paintLanguageLabels(): void {
   for (const label of document.querySelectorAll<HTMLElement>(
     "[data-language-label]",
   )) {
-    const source = label.dataset.languageLabel ?? "";
-    const translated = t(source);
-    if (getLanguage() === "vi-Hani" || source.includes("喃")) {
-      paintNomElement(label, translated);
+    // 語言選項統一使用各自本語言原文顯示，不隨當前介面語言改寫
+    const nativeName = label.dataset.languageLabel ?? "";
+    if ([...nativeName].some((char) => nomChars.has(char))) {
+      paintNomElement(label, nativeName);
     } else {
-      label.textContent = translated;
+      label.textContent = nativeName;
     }
+  }
+}
+
+let nomPaintScheduled = false;
+
+function scheduleLanguageLabelPaint(): void {
+  if (nomPaintScheduled) return;
+  nomPaintScheduled = true;
+  const run = () => {
+    nomPaintScheduled = false;
+    paintLanguageLabels();
+  };
+  if (typeof window !== "undefined" && "requestIdleCallback" in window) {
+    window.requestIdleCallback(run, { timeout: 300 });
+  } else {
+    setTimeout(run, 80);
   }
 }
 
@@ -195,7 +216,7 @@ function syncLanguageState(): void {
       String(item.dataset.languageChoice === language),
     );
   }
-  paintLanguageLabels();
+  scheduleLanguageLabelPaint();
 }
 
 export function setLanguage(language: Language): void {

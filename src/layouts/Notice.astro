@@ -9,15 +9,14 @@ interface Props {
   root: string;
   /** 没有传 subtitle 插槽时显示的副标题 */
   subtitle?: string;
-  showRefresh?: boolean;
 }
 
-const { title, root, subtitle, showRefresh = false } = Astro.props;
+const { title, root, subtitle } = Astro.props;
 ---
 
 <Layout title={title}>
   <div class="app subpage" {...{ [root]: true }}>
-    <Header showRefresh={showRefresh} />
+    <Header />
     <main class="notice-main">
       <section class="notice-panel">
         <header class="notice-head">
