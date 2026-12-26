@@ -1,7 +1,7 @@
 {
   "name": "fuckxter.site",
   "type": "module",
-  "version": "1.2.2",
+  "version": "1.2.3",
   "engines": {
     "node": ">=26.15.1"
   },
